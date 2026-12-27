@@ -275,14 +275,14 @@ function show(v) {
   view = v; const on = v === 'edit' ? KIND[cur.kind].tab : v === 'quotes' ? KIND[kind].tab : v;
   for (const s of ['quotes', 'edit', ...PAGES]) $('v-' + s).hidden = s !== v;
   document.querySelectorAll('nav a').forEach(a => { if (a.getAttribute('href') === '#' + on) { a.setAttribute('aria-current', 'page'); const n = a.parentElement; if (a.offsetLeft < n.scrollLeft || a.offsetLeft + a.offsetWidth > n.scrollLeft + n.clientWidth) n.scrollLeft = a.offsetLeft - 20; } else a.removeAttribute('aria-current'); });
-  if (v === 'quotes') { const K = KIND[kind]; $('l-title').textContent = K.name; $('new-village').textContent = `สร้าง${K.name} หมู่บ้าน`; $('new-condo').textContent = `สร้าง${K.name} คอนโด`; const s = $('q-status'), o = s.value; s.innerHTML = '<option value="">ทุกสถานะ</option>' + K.st.map(x => `<option value="${x}">${STAT[x]}</option>`).join(''); s.value = K.st.includes(o) ? o : ''; }
+  if (v === 'quotes') { const K = KIND[kind]; $('l-title').textContent = K.name; $('new-doc').textContent = `สร้าง${K.name} ▾`; const s = $('q-status'), o = s.value; s.innerHTML = '<option value="">ทุกสถานะ</option>' + K.st.map(x => `<option value="${x}">${STAT[x]}</option>`).join(''); s.value = K.st.includes(o) ? o : ''; }
+  document.querySelectorAll('nav [data-g]').forEach(b => b.dataset.g === groupOf(on) ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   draw(); if (v === 'edit') preview();
 }
 async function leave() { if (view !== 'edit' || !dirty) return true; const ok = await ask('ยังไม่ได้บันทึก', 'ถ้าออกจากหน้านี้ สิ่งที่แก้ไว้จะหายไป', 'ออกโดยไม่บันทึก'); if (ok) dirty = false; return ok; }
 document.querySelector('nav').addEventListener('click', async e => { const a = e.target.closest('a'); if (!a) return; e.preventDefault(); if (await leave()) { cur = null; const h = a.getAttribute('href'); history.replaceState(null, '', h); show(h.slice(1)); } });
 addEventListener('hashchange', async () => { const h = location.hash.slice(1); if ((TABS[h] || PAGES.includes(h)) && await leave()) { cur = null; show(h); } });
 function open(q) { cur = clone(q); dirty = !q.id; document.querySelector('.two').dataset.m = 'edit'; $('swap').textContent = 'ดูตัวอย่าง'; form(); bar(); show('edit'); scrollTo(0, 0); }
-$('new-village').onclick = () => open(blank('village', kind)); $('new-condo').onclick = () => open(blank('condo', kind));
 $('b-back').onclick = async () => { if (await leave()) { const t = KIND[cur.kind].tab; cur = null; show(t); } };
 $('b-next').onchange = async e => { const k = e.target.value; e.target.value = ''; if (!k || !await leave()) return; open(derive(cur, k)); toast(`ดึงข้อมูลจากใบเดิมแล้ว ตรวจรายการก่อนบันทึก`); };
 $('swap').onclick = () => { const t = document.querySelector('.two'), v = t.dataset.m === 'edit'; t.dataset.m = v ? 'view' : 'edit'; $('swap').textContent = v ? 'กลับไปแก้ไข' : 'ดูตัวอย่าง'; preview(); };
@@ -305,7 +305,7 @@ function home() {
   counted($('m-l'), w); counted($('m-r'), p);
   const deg = all ? (p - w) / all * 11 : 0; $('beam').style.transform = `rotate(${deg}deg)`; document.querySelectorAll('.pan').forEach(e => e.style.transform = `rotate(${-deg}deg)`);
   const n = v => v ? Math.max(1, Math.round(v / all * 11)) : 0; $('c-l').innerHTML = coins(n(w), 86); $('c-r').innerHTML = coins(n(p), 314);
-  stats(); menu();
+  stats();
   const now = today(), todo = [];
   for (const q of quotes) {
     if (q.kind === 'invoice' && q.status === 'sent' && q.due && q.due < now) todo.push([0, q, `เลยกำหนดชำระ ${Math.round((new Date(now) - new Date(q.due)) / 864e5)} วัน`]);
@@ -317,28 +317,36 @@ function home() {
 }
 $('pal').onclick = () => { tip = (tip + 1) % TIPS.length; $('tip').textContent = TIPS[tip]; if (!calm.matches) $('pal').firstElementChild.animate([{ transform: 'none' }, { transform: 'translateY(-16px) rotate(-4deg)' }, { transform: 'none' }], { duration: 420, easing: 'ease-out' }); };
 function pick(k) { $('p-kind').innerHTML = Object.entries(KIND).map(([v, K]) => `<option value="${v}"${v === k ? ' selected' : ''}>${K.name}</option>`).join(''); $('pick').showModal(); }
-$('h-new').onclick = () => pick('quote'); $('p-no').onclick = () => $('pick').close();
 $('pick').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (b) { const k = $('p-kind').value; $('pick').close(); open(blank(b.dataset.t, k)); } });
-const MENU = {
-  quote: ['ใบเสนอราคา', 'quote', [['ค่าส่วนกลาง หมู่บ้าน', { new: 'quote', type: 'village' }], ['ค่าส่วนกลาง คอนโด', { new: 'quote', type: 'condo' }], ['จัดการมรดก', { new: 'quote', svc: 'estate' }], ['ฟ้องคดีหมิ่นประมาท', { new: 'quote', svc: 'suit', case: 'คดีหมิ่นประมาท' }], ['ฟ้องคดีอาญา', { new: 'quote', svc: 'suit', case: 'คดีอาญา' }], ['ฟ้องคดีอื่น ๆ (ระบุเอง)', { new: 'quote', svc: 'suit' }], ['บังคับคดี', { new: 'quote', svc: 'enforce' }], ['ดูใบเสนอราคาทั้งหมด', { go: 'quotes' }]]],
-  contract: ['สัญญาจ้าง', 'contract', [['สัญญาใหม่ หมู่บ้าน', { new: 'contract', type: 'village' }], ['สัญญาใหม่ คอนโด', { new: 'contract', type: 'condo' }], ['ดูสัญญาทั้งหมด', { go: 'contracts' }]]],
-  money: ['การเงิน', 'invoice', [['ใบเรียกเก็บค่าวิชาชีพ', { go: 'invoices' }], ['ใบขอเบิกค่าใช้จ่าย', { go: 'claims' }], ['ใบเสร็จรับเงิน', { go: 'receipts' }]]],
-  report: ['รายรับและรายงาน', 'receipt', [['รายรับค่าวิชาชีพรายเดือน', { go: 'income' }], ['รายงานเอกสาร', { go: 'report' }]]],
-  data: ['ข้อมูลระบบ', 'claim', [['ความเคลื่อนไหว', { go: 'activity' }], ['สำรองและย้ายข้อมูล', { go: 'backup' }]]]
+// รายการสร้างเอกสารมีที่เดียว ใช้ทั้งเมนูบนและปุ่มในหน้ารายการ
+const byType = (k, t) => [[`${t} หมู่บ้าน`, { new: k, type: 'village' }], [`${t} คอนโด`, { new: k, type: 'condo' }]];
+const NEW = {
+  quote: [...byType('quote', 'ค่าส่วนกลาง'), ['จัดการมรดก', { new: 'quote', svc: 'estate' }], ['ฟ้องคดีหมิ่นประมาท', { new: 'quote', svc: 'suit', case: 'คดีหมิ่นประมาท' }], ['ฟ้องคดีอาญา', { new: 'quote', svc: 'suit', case: 'คดีอาญา' }], ['ฟ้องคดีอื่น ๆ (ระบุเอง)', { new: 'quote', svc: 'suit' }], ['บังคับคดี', { new: 'quote', svc: 'enforce' }]],
+  contract: byType('contract', 'สัญญา'), invoice: byType('invoice', 'ใบเรียกเก็บ'), claim: byType('claim', 'ใบขอเบิก'), receipt: byType('receipt', 'ใบเสร็จ')
 };
-let group = '';
-function menu() {
-  $('groups').innerHTML = Object.entries(MENU).map(([g, [t, ic]]) => `<button data-g="${g}" aria-expanded="${g === group}">${icon(ic)}<span>${t}</span></button>`).join('');
-  $('subs').hidden = !group;
-  if (group) $('subs').innerHTML = `<h2>${MENU[group][0]}</h2><div class="row">${MENU[group][2].map(([t], i) => `<button data-s="${i}">${t}</button>`).join('')}</div>`;
+const MENU = {
+  quote: ['ใบเสนอราคา', [...NEW.quote, ['ดูรายการทั้งหมด', { go: 'quotes' }]]],
+  contract: ['สัญญาจ้าง', [...NEW.contract, ['ดูรายการทั้งหมด', { go: 'contracts' }]]],
+  money: ['การเงิน', [['ใบเรียกเก็บค่าวิชาชีพ', { go: 'invoices' }], ['ใบขอเบิกค่าใช้จ่าย', { go: 'claims' }], ['ใบเสร็จรับเงิน', { go: 'receipts' }]]],
+  report: ['รายรับและรายงาน', [['รายรับค่าวิชาชีพรายเดือน', { go: 'income' }], ['รายงานเอกสาร', { go: 'report' }]]],
+  data: ['ข้อมูลระบบ', [['ความเคลื่อนไหว', { go: 'activity' }], ['สำรองและย้ายข้อมูล', { go: 'backup' }]]]
+};
+let subs = null;
+const groupOf = v => ({ quotes: 'quote', contracts: 'contract', invoices: 'money', claims: 'money', receipts: 'money', income: 'report', report: 'report', activity: 'data', backup: 'data' })[v];
+function menu(key, title, items) {
+  subs = key ? items : null; $('subs').hidden = !key;
+  document.querySelectorAll('nav [data-g]').forEach(b => b.setAttribute('aria-expanded', b.dataset.g === key));
+  if (key) { $('subs').dataset.key = key; $('subs').innerHTML = `<b>${title}</b>` + items.map(([t], i) => `<button data-s="${i}">${t}</button>`).join(''); } else delete $('subs').dataset.key;
 }
-$('groups').onclick = e => { const b = e.target.closest('[data-g]'); if (!b) return; group = group === b.dataset.g ? '' : b.dataset.g; menu(); if (group) $('subs').scrollIntoView({ block: 'nearest', behavior: calm.matches ? 'auto' : 'smooth' }); };
-$('subs').onclick = e => {
-  const b = e.target.closest('[data-s]'); if (!b) return; const a = MENU[group][2][b.dataset.s][1];
-  if (a.go) { history.replaceState(null, '', '#' + a.go); show(a.go); scrollTo(0, 0); return; }
+const toggle = (key, title, items) => { if ($('subs').dataset.key === key) menu(); else { menu(key, title, items); $('subs').scrollIntoView({ block: 'nearest', behavior: calm.matches ? 'auto' : 'smooth' }); } };
+document.querySelector('nav').addEventListener('click', e => { const b = e.target.closest('[data-g]'); if (b) toggle(b.dataset.g, ...MENU[b.dataset.g]); else menu(); });
+$('new-doc').onclick = () => toggle('new-' + kind, `สร้าง${KIND[kind].name}`, NEW[kind]);
+$('subs').onclick = async e => {
+  const b = e.target.closest('[data-s]'); if (!b) return; const a = subs[b.dataset.s][1];
+  if (!await leave()) return; menu();
+  if (a.go) { cur = null; history.replaceState(null, '', '#' + a.go); show(a.go); scrollTo(0, 0); return; }
   const q = blank(a.type || 'village', a.new, a.svc); if (a.case) q.caseName = a.case; open(q);
 };
-$('h-new').onclick = () => { group = 'quote'; menu(); $('subs').scrollIntoView({ behavior: calm.matches ? 'auto' : 'smooth' }); };
 
 /* ---------- รายรับค่าวิชาชีพ ---------- */
 // นับใบเสร็จตามวันที่รับเงิน และใบเรียกเก็บที่ชำระแล้วแต่ยังไม่มีใบเสร็จ ไม่นับค่าใช้จ่ายที่เบิกคืน

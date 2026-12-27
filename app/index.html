@@ -43,13 +43,15 @@ nav a[aria-current]{background:#b8903e;color:#0d1733}
 main{padding:26px max(12px,3vw) min(30vh,260px);max-width:1480px;margin:auto}
 section{display:grid;gap:18px;background:var(--bg);border:1px solid #b8903e;border-radius:14px;padding:clamp(14px,2.2vw,28px);box-shadow:0 14px 40px #050a1a80}section#v-home{background:none;border:0;padding:0;box-shadow:none}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}.stats>div{display:grid;gap:4px;padding:14px 16px;background:var(--tint);border:1px solid #b8903e;border-radius:10px;color:var(--ink)}.stats span{font-size:15px;color:var(--soft)}.stats b{font-size:24px}
-.groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px}.groups button{display:grid;justify-items:center;gap:10px;padding:18px 10px;background:var(--tint);border-color:#b8903e;border-radius:12px;font-size:17px}.groups button[aria-expanded=true]{background:#b8903e;color:#0d1733}
-.subs{display:grid;gap:12px;padding:16px 20px;background:var(--bg);border:2px solid #b8903e;border-radius:12px}.subs button{flex:1 1 200px}
+nav button{flex:none;min-height:0;padding:12px 14px;border:0;border-radius:6px 6px 0 0;background:none;color:#d5d9e6}nav button:hover{color:#ddb967}nav button[aria-current],nav button[aria-expanded=true]{background:#b8903e;color:#0d1733}
+.subs{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:12px max(12px,4vw);background:var(--bg);border-bottom:3px solid #b8903e}.subs b{margin-right:6px}
+@media(max-width:640px){nav{flex-wrap:wrap;overflow:visible}nav a,nav button{flex:1 0 33%;text-align:center;padding:10px 4px;font-size:15px}.subs button{flex:1 1 140px}}
 .bars{display:grid;gap:4px}.bars button{display:grid;grid-template-columns:52px minmax(0,1fr) 120px;gap:10px;align-items:center;text-align:left;border-color:transparent}.bars button[aria-pressed=true]{border-color:#b8903e;background:var(--tint)}.bars i{display:block;height:14px;border-radius:3px;background:#b8903e}.bars b{text-align:right}
 #warn{background:#fbf8f0;color:#0d1733;border-bottom:1px solid var(--line);padding:10px max(16px,4vw);font-size:15px}
 </style>
 <header class="top"><div class="brand"><img src="icon.png" alt=""><div><b>BPK LAW FIRM</b><span>ระบบเอกสารสำนักงาน</span></div></div></header>
-<nav aria-label="เมนูหลัก"><a href="#home">หน้าหลัก</a><a href="#quotes">ใบเสนอราคา</a><a href="#contracts">สัญญาจ้าง</a><a href="#invoices">ใบเรียกเก็บค่าวิชาชีพ</a><a href="#claims">ใบขอเบิกค่าใช้จ่าย</a><a href="#receipts">ใบเสร็จรับเงิน</a><a href="#income">รายรับรายเดือน</a><a href="#report">รายงาน</a><a href="#activity">ความเคลื่อนไหว</a><a href="#backup">สำรองและย้ายข้อมูล</a></nav>
+<nav aria-label="เมนูหลัก"><a href="#home">หน้าหลัก</a><button data-g="quote">ใบเสนอราคา ▾</button><button data-g="contract">สัญญาจ้าง ▾</button><button data-g="money">การเงิน ▾</button><button data-g="report">รายรับและรายงาน ▾</button><button data-g="data">ข้อมูลระบบ ▾</button></nav>
+<div class="subs" id="subs" hidden></div>
 <div id="warn" role="status" hidden></div>
 <main>
 <style>
@@ -74,7 +76,7 @@ section{animation:in .28s ease-out}@keyframes in{from{transform:translateY(8px);
 </style>
 <section id="v-home" hidden style="gap:26px">
 <div class="scene"><button class="pal" id="pal" aria-label="ฟังคำแนะนำข้อถัดไป"><img src="mascot.webp" alt=""></button>
-<div class="say"><h1 id="hi">สวัสดี</h1><div class="bub" id="tip" aria-live="polite"></div><button id="h-new">สร้างเอกสารใหม่</button></div>
+<div class="say"><h1 id="hi">สวัสดี</h1><div class="bub" id="tip" aria-live="polite"></div></div>
 <svg id="scale" viewBox="0 0 400 268" role="img" aria-labelledby="sc-t"><title id="sc-t">ตราชั่งเทียบยอดรอชำระกับยอดที่ชำระแล้ว</title>
 <path d="M194 40h12l3 172h-18z" fill="#ddb967"/><path d="M206 40l3 172h-7V40z" fill="#b8903e"/><path d="M150 212h100v10H150zM136 222h128v11H136z" fill="#ddb967"/><path d="M136 228h128v5H136z" fill="#b8903e"/>
 <g id="beam" style="transform-origin:200px 44px"><path d="M84 47Q142 26 200 40Q258 26 316 47L314 53Q258 36 200 50Q142 36 86 53z" fill="#ddb967"/>
@@ -82,8 +84,7 @@ section{animation:in .28s ease-out}@keyframes in{from{transform:translateY(8px);
 <g class="pan" style="transform-origin:314px 50px"><path d="M314 50L266 138M314 50L362 138" stroke="#ddb967" stroke-width="2" fill="none"/><g id="c-r"></g><path d="M258 138h112q-6 26-56 26t-56-26z" fill="#ddb967"/><path d="M264 150q14 14 50 14t50-14q-12 8-50 8t-50-8z" fill="#b8903e"/></g></g>
 <circle cx="200" cy="38" r="9" fill="#ddb967"/><text x="68" y="238" font-size="16">รอชำระ</text><text id="m-l" x="68" y="261" font-size="20" font-weight="700">0</text><text x="332" y="238" font-size="16">ชำระแล้ว</text><text id="m-r" x="332" y="261" font-size="20" font-weight="700">0</text></svg></div>
 <div class="stats" id="stats"></div>
-<div class="groups" id="groups"></div>
-<div class="subs" id="subs" hidden></div>
+
 <div class="duo"><div><h2>ต้องจัดการ</h2><div class="list" id="todo"></div></div><div><h2>แก้ไขล่าสุด</h2><div class="list" id="recent"></div></div></div>
 </section>
 
@@ -99,7 +100,7 @@ section{animation:in .28s ease-out}@keyframes in{from{transform:translateY(8px);
 @media(max-width:800px){.item{grid-template-columns:minmax(0,1fr) auto;gap:4px 12px}.item .pj{grid-column:1/-1;grid-row:1}.item .act{justify-self:end}}
 </style>
 <section id="v-quotes">
-<div class="hero"><img src="mascot.webp" alt="มาสคอตทนายความของ BPK LAW FIRM"><div><h1 id="l-title">ใบเสนอราคา</h1><div class="row"><button class="main" id="new-village">สร้างใบเสนอราคา หมู่บ้าน</button><button class="main" id="new-condo">สร้างใบเสนอราคา คอนโด</button></div></div></div>
+<div class="hero"><img src="mascot.webp" alt="มาสคอตทนายความของ BPK LAW FIRM"><div><h1 id="l-title">ใบเสนอราคา</h1><div class="row"><button class="main" id="new-doc">สร้างใบเสนอราคา ▾</button></div></div></div>
 <div class="row"><input id="q-find" class="find" type="search" aria-label="ค้นหา" placeholder="ค้นหาชื่อโครงการหรือเลขที่"><select id="q-status" class="pick" aria-label="กรองสถานะ"><option value="">ทุกสถานะ</option><option value="sent">ส่งแล้ว</option><option value="draft">ฉบับร่าง</option></select><span class="note" id="q-count"></span></div>
 <div class="list" id="list"><p class="empty note">กำลังโหลดข้อมูล</p></div>
 </section>
