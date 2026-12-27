@@ -42,10 +42,14 @@ nav a{flex:none;padding:12px 14px;color:#d5d9e6;text-decoration:none;font-weight
 nav a[aria-current]{background:#b8903e;color:#0d1733}
 main{padding:26px max(12px,3vw) min(30vh,260px);max-width:1480px;margin:auto}
 section{display:grid;gap:18px;background:var(--bg);border:1px solid #b8903e;border-radius:14px;padding:clamp(14px,2.2vw,28px);box-shadow:0 14px 40px #050a1a80}section#v-home{background:none;border:0;padding:0;box-shadow:none}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}.stats>div{display:grid;gap:4px;padding:14px 16px;background:var(--tint);border:1px solid #b8903e;border-radius:10px;color:var(--ink)}.stats span{font-size:15px;color:var(--soft)}.stats b{font-size:24px}
+.groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px}.groups button{display:grid;justify-items:center;gap:10px;padding:18px 10px;background:var(--tint);border-color:#b8903e;border-radius:12px;font-size:17px}.groups button[aria-expanded=true]{background:#b8903e;color:#0d1733}
+.subs{display:grid;gap:12px;padding:16px 20px;background:var(--bg);border:2px solid #b8903e;border-radius:12px}.subs button{flex:1 1 200px}
+.bars{display:grid;gap:4px}.bars button{display:grid;grid-template-columns:52px minmax(0,1fr) 120px;gap:10px;align-items:center;text-align:left;border-color:transparent}.bars button[aria-pressed=true]{border-color:#b8903e;background:var(--tint)}.bars i{display:block;height:14px;border-radius:3px;background:#b8903e}.bars b{text-align:right}
 #warn{background:#fbf8f0;color:#0d1733;border-bottom:1px solid var(--line);padding:10px max(16px,4vw);font-size:15px}
 </style>
 <header class="top"><div class="brand"><img src="icon.png" alt=""><div><b>BPK LAW FIRM</b><span>ระบบเอกสารสำนักงาน</span></div></div></header>
-<nav aria-label="เมนูหลัก"><a href="#home">หน้าหลัก</a><a href="#quotes">ใบเสนอราคา</a><a href="#contracts">สัญญาจ้าง</a><a href="#invoices">ใบเรียกเก็บค่าวิชาชีพ</a><a href="#claims">ใบขอเบิกค่าใช้จ่าย</a><a href="#receipts">ใบเสร็จรับเงิน</a><a href="#report">รายงาน</a><a href="#activity">ความเคลื่อนไหว</a><a href="#backup">สำรองและย้ายข้อมูล</a></nav>
+<nav aria-label="เมนูหลัก"><a href="#home">หน้าหลัก</a><a href="#quotes">ใบเสนอราคา</a><a href="#contracts">สัญญาจ้าง</a><a href="#invoices">ใบเรียกเก็บค่าวิชาชีพ</a><a href="#claims">ใบขอเบิกค่าใช้จ่าย</a><a href="#receipts">ใบเสร็จรับเงิน</a><a href="#income">รายรับรายเดือน</a><a href="#report">รายงาน</a><a href="#activity">ความเคลื่อนไหว</a><a href="#backup">สำรองและย้ายข้อมูล</a></nav>
 <div id="warn" role="status" hidden></div>
 <main>
 <style>
@@ -77,7 +81,9 @@ section{animation:in .28s ease-out}@keyframes in{from{transform:translateY(8px);
 <g class="pan" style="transform-origin:86px 50px"><path d="M86 50L38 138M86 50L134 138" stroke="#ddb967" stroke-width="2" fill="none"/><g id="c-l"></g><path d="M30 138h112q-6 26-56 26t-56-26z" fill="#ddb967"/><path d="M36 150q14 14 50 14t50-14q-12 8-50 8t-50-8z" fill="#b8903e"/></g>
 <g class="pan" style="transform-origin:314px 50px"><path d="M314 50L266 138M314 50L362 138" stroke="#ddb967" stroke-width="2" fill="none"/><g id="c-r"></g><path d="M258 138h112q-6 26-56 26t-56-26z" fill="#ddb967"/><path d="M264 150q14 14 50 14t50-14q-12 8-50 8t-50-8z" fill="#b8903e"/></g></g>
 <circle cx="200" cy="38" r="9" fill="#ddb967"/><text x="68" y="238" font-size="16">รอชำระ</text><text id="m-l" x="68" y="261" font-size="20" font-weight="700">0</text><text x="332" y="238" font-size="16">ชำระแล้ว</text><text id="m-r" x="332" y="261" font-size="20" font-weight="700">0</text></svg></div>
-<div class="flow" id="flow"></div>
+<div class="stats" id="stats"></div>
+<div class="groups" id="groups"></div>
+<div class="subs" id="subs" hidden></div>
 <div class="duo"><div><h2>ต้องจัดการ</h2><div class="list" id="todo"></div></div><div><h2>แก้ไขล่าสุด</h2><div class="list" id="recent"></div></div></div>
 </section>
 
@@ -132,6 +138,15 @@ fieldset>legend{float:left;width:100%;grid-column:1/-1;font:600 18px/1.4 Trirong
 <label>ประเภท<select id="r-type"><option value="">ทั้งหมด</option><option value="village">หมู่บ้าน</option><option value="condo">คอนโด</option></select></label>
 <button class="main" id="b-xlsx">ดาวน์โหลด Excel</button></div>
 <p class="note" id="r-note"></p><div class="list" id="r-list"></div>
+</section>
+
+<section id="v-income" hidden>
+<h1>รายรับค่าวิชาชีพรายเดือน</h1>
+<div class="row" style="align-items:end"><label>เดือน<select id="in-m"></select></label><label>ปี<select id="in-y"></select></label><button class="main" id="in-x">ดาวน์โหลด Excel</button></div>
+<div class="stats" id="in-sum"></div>
+<div class="bars" id="in-bars"></div>
+<p class="note">นับใบเสร็จรับเงินตามวันที่รับเงิน และใบเรียกเก็บที่ชำระแล้วซึ่งยังไม่มีใบเสร็จ (ใช้วันที่ส่งหรือวันที่เอกสาร) ไม่รวมเงินที่เบิกคืนตามใบขอเบิก</p>
+<div class="list" id="in-list"></div>
 </section>
 
 <section id="v-activity" hidden><h1>ความเคลื่อนไหว</h1><p class="note">การสร้าง แก้ไข ดาวน์โหลด และลบของผู้ใช้ทุกคน 200 รายการล่าสุด</p><div class="list" id="acts"></div></section>

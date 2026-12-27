@@ -17,7 +17,7 @@ const KIND = {
   claim: { tab: 'claims', name: 'ใบขอเบิกค่าใช้จ่าย', title: 'ใบขอเบิกค่าธรรมเนียมศาลและค่าเดินทาง', pre: 'BPK-EXP', st: ['draft', 'sent', 'paid'], next: ['receipt'] },
   receipt: { tab: 'receipts', name: 'ใบเสร็จรับเงิน', pre: 'BPK-RC', st: ['draft', 'sent'], next: [] }
 };
-const TABS = Object.fromEntries(Object.entries(KIND).map(([k, v]) => [v.tab, k])), PAGES = ['home', 'report', 'activity', 'backup'];
+const TABS = Object.fromEntries(Object.entries(KIND).map(([k, v]) => [v.tab, k])), PAGES = ['home', 'report', 'income', 'activity', 'backup'];
 const IC = (() => {
   const g = 'fill="none" stroke="#ddb967" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"', w = s => `<svg viewBox="0 0 48 48" aria-hidden="true">${s}</svg>`, doc = `<path ${g} d="M11 5h19l8 8v30H11zM30 5v8h8"/>`;
   return { quote: w(doc + `<path ${g} d="M18 22h13M18 29h13M18 36h7"/>`), contract: w(`<path ${g} d="M9 5h21v18M9 5v38h13M15 14h9M15 21h7"/><path d="M41 21l5 5-15 15-7 2 2-7z" fill="#fbf8f0" stroke="#ddb967" stroke-width="2"/>`),
@@ -60,25 +60,35 @@ const MORE = {
   claim: () => ({ subject: 'ขอเบิกค่าธรรมเนียมศาลและค่าเดินทาง', caseNo: '', ...payTo(), bank: '', notes: '', items: [{ d: '', c: 'court', t: '', p: '' }, { d: '', c: 'travel', t: '', p: '' }] }),
   receipt: () => ({ subject: '', payDate: today(), method: 'โอนเงิน', wht: false, notes: '', items: [{ t: '', n: '1', p: '' }] })
 };
+const SVC = { estate: 'จัดการมรดก', suit: 'ฟ้องร้องคดี', enforce: 'บังคับคดี' };
+const legal = q => !!SVC[q.svc];
+const CASES = ['คดีหมิ่นประมาท', 'คดีอาญา', 'คดีแพ่ง'];
+const LEGAL = {
+  estate: { subject: 'เสนอราคาค่าบริการจัดการมรดก', fees: ['ค่าวิชาชีพทนายความ ยื่นคำร้องขอตั้งผู้จัดการมรดก', 'ค่าธรรมเนียมศาลและค่าประกาศ'], steps: [['ตรวจสอบเอกสาร', 'ตรวจสอบเอกสารของเจ้ามรดก ทายาท และรายการทรัพย์มรดก'], ['ยื่นคำร้อง', 'จัดทำและยื่นคำร้องขอตั้งผู้จัดการมรดกต่อศาลที่มีเขตอำนาจ'], ['ไต่สวนคำร้อง', 'นำพยานเข้าไต่สวน และติดตามจนศาลมีคำสั่ง']] },
+  suit: { subject: 'เสนอราคาค่าบริการว่าความ', fees: ['ค่าวิชาชีพทนายความ คดีในศาลชั้นต้น'], steps: [['ตรวจสอบข้อเท็จจริง', 'รับฟังข้อเท็จจริง ตรวจพยานหลักฐาน และให้ความเห็นทางกฎหมาย'], ['ดำเนินคดี', 'จัดทำคำคู่ความ ยื่นต่อศาล และว่าความตามกระบวนพิจารณา'], ['สิ้นสุดกระบวนการ', 'เมื่อศาลชั้นต้นมีคำพิพากษา']] },
+  enforce: { subject: 'เสนอราคาค่าบริการบังคับคดี', fees: ['ค่าวิชาชีพดำเนินการบังคับคดี', 'ค่าธรรมเนียมและค่าใช้จ่ายในการบังคับคดี'], steps: [['ตรวจสอบคำพิพากษา', 'ตรวจคำพิพากษา คำบังคับ และขอออกหมายบังคับคดี'], ['สืบทรัพย์', 'ตรวจสอบทรัพย์สินของลูกหนี้ตามคำพิพากษา'], ['ยึดหรืออายัด', 'ยื่นคำขอต่อเจ้าพนักงานบังคับคดีและติดตามผล']] }
+};
+const legalQuote = svc => ({ subject: LEGAL[svc].subject, caseName: '', detail: '', fees: LEGAL[svc].fees.map(t => ({ t, p: '' })), letters: [], cases: [], letterNote: '', incl: '', excl: '', court: '', pay: 'เงื่อนไขการชำระเป็นไปตามการตกลง', steps: LEGAL[svc].steps.map(([t, d]) => ({ t, d, w: '' })), stepNote: '', extra: '' });
 // บัญชีรับชำระ: ใช้ค่าจากใบล่าสุดที่บันทึกเลขบัญชีไว้ จึงกรอกเพียงครั้งเดียว
 function payTo() { const q = quotes.find(x => x.bankNo); return { bankName: q?.bankName || 'ธนาคารกรุงเทพ', bankAcc: q?.bankAcc || 'นายพศวัต แก้วใส', bankNo: q?.bankNo || '' }; }
-const blank = (type, kind = 'quote') => ({ kind, type, status: 'draft', no: nextNo(kind), date: today(), sentDate: '', channel: '', project: '', ref: '', custAddr: '', custTax: '', firmTax: '', ...MORE[kind](), ...FIRM });
+const blank = (type, kind = 'quote', svc = '') => ({ kind, type, svc, status: 'draft', no: nextNo(kind), date: today(), sentDate: '', channel: '', project: '', ref: '', custAddr: '', custTax: '', firmTax: '', ...MORE[kind](), ...(kind === 'quote' && SVC[svc] ? legalQuote(svc) : {}), ...FIRM });
 function nextNo(kind = 'quote') {
   const y = new Date().getFullYear() + 543, p = `${KIND[kind].pre}-${y}-`;
   return p + String(Math.max(0, ...quotes.filter(q => q.no.startsWith(p)).map(q => parseInt(q.no.slice(p.length), 10) || 0)) + 1).padStart(3, '0');
 }
 // ออกเอกสารต่อจากใบเดิม
 function derive(q, kind) {
-  const n = blank(q.type, kind);
+  const n = blank(q.type, kind, q.svc);
   for (const k of ['project', 'custAddr', 'custTax', 'firmTax', ...Object.keys(FIRM)]) n[k] = q[k] || n[k];
   n.ref = q.no;
   if (kind === 'contract') for (const k of ['letters', 'letterNote', 'cases', 'incl', 'excl']) n[k] = clone(q[k]);
   if (kind === 'invoice' && q.letters) n.items = [...q.letters.filter(r => !r.free).map(r => ({ t: r.t.replace(/\*$/, ''), n: '', p: r.p || '' })), { t: 'ค่าดำเนินคดีในศาลชั้นต้น', n: '', p: '' }];
+  if (kind === 'invoice' && legal(q) && q.fees) n.items = q.fees.filter(r => !r.free).map(r => ({ t: r.t, n: '1', p: r.p || '' }));
   if (kind === 'receipt') { n.items = q.items.map(r => ({ t: q.kind === 'claim' ? [CAT[r.c], r.t].filter(Boolean).join(' ') : r.t, n: q.kind === 'claim' ? '1' : r.n, p: r.p })); n.wht = !!q.wht; }
   return n;
 }
-const full = q => LONG[q.type] + (q.project || '[ชื่อโครงการ]');
-const cust = q => 'นิติบุคคล' + full(q);
+const full = q => legal(q) ? q.project || '[ชื่อลูกค้า]' : LONG[q.type] + (q.project || '[ชื่อโครงการ]');
+const cust = q => legal(q) ? full(q) : 'นิติบุคคล' + full(q);
 const fill = (q, s) => String(s || '').replaceAll('{โครงการ}', full(q));
 const num = p => { const n = parseFloat(String(p ?? '').replace(/,/g, '')); return Number.isFinite(n) ? n : null; };
 const price = r => r.free ? 'ฟรี' : num(r.p) === null ? '[รอระบุราคา]' : (r.lump ? 'เหมาจ่าย ' : '') + num(r.p).toLocaleString('en-US');
@@ -99,9 +109,18 @@ function model(q) {
   const parts = []; let n = 1; const add = (h, o) => parts.push({ h: h && `${n++}. ${h}`, ...o });
   const rates = (h, u, r) => ({ cols: [[h, 70], [u, 30, 1]], rows: r.map(x => [x.t, price(x)]) });
   const me = ['ขอแสดงความนับถือ', `( ${q.signer} )`, q.signerTitle, DAY], M = { left: [], right: [['เลขที่', q.no], ['วันที่', thDate(q.date)]], parts };
-  const to = [['เรียน', 'คณะกรรมการ' + cust(q)]], info = (...a) => a.filter(r => r[1]);
+  const to = [['เรียน', (legal(q) ? '' : 'คณะกรรมการ') + cust(q)]], info = (...a) => a.filter(r => r[1]);
   if (q.ref) M.right.push(['อ้างอิง', q.ref]);
-  if (q.kind === 'quote') {
+  if (q.kind === 'quote' && legal(q)) {
+    M.left = [['เรื่อง', q.subject], ...to];
+    add('รายละเอียดงาน', { text: q.detail || '', dl: info(['ประเภทงาน', SVC[q.svc]], ['ประเภทคดี', q.caseName], ['ศาลหรือหน่วยงาน', q.court]) });
+    if (q.fees.length) add('ค่าบริการ', { table: rates('รายการ', 'จำนวนเงิน (บาท)', q.fees) });
+    add('', { dl: info(['ราคานี้รวม', q.incl], ['ราคานี้ไม่รวม', q.excl]) });
+    if (linesOf(q.pay).length) add('เงื่อนไขการชำระค่าบริการวิชาชีพ', { list: linesOf(q.pay) });
+    if (q.steps.length) add('รายละเอียดการดำเนินงาน', { table: { bold: 0, cols: [['ขั้นตอน', 23], ['การดำเนินงาน', 50], ['ระยะเวลา', 27]], rows: q.steps.map(s => [s.t, s.d, s.w]) }, note: q.stepNote });
+    if (linesOf(q.extra).length) add('ข้อเสนอเพิ่มเติม', { list: linesOf(q.extra) });
+    M.end = 'จึงเรียนมาเพื่อโปรดพิจารณา'; M.signs = [['ผู้อนุมัติ / ผู้ว่าจ้าง', NAME, POS, DAY], me];
+  } else if (q.kind === 'quote') {
     M.left = [['เรื่อง', q.subject], ...to];
     if (q.letters.length) add('ขั้นตอนการออกหนังสือทวงถาม', { table: rates('รายการ', 'ราคาต่อรายชื่อ (บาท)', q.letters), note: fill(q, q.letterNote) });
     if (q.cases.length) add('ขั้นตอนการฟ้องร้องดำเนินคดีเรียกค่าส่วนกลาง', { table: rates('ค่าดำเนินคดีในศาลชั้นต้น', 'ราคาต่อคดี (บาท)', q.cases) });
@@ -199,19 +218,21 @@ const whtBox = () => `<label class="w row" style="font-weight:400"><input id="f-
 const rateForm = () => FS('ค่าหนังสือทวงถาม (ราคาต่อรายชื่อ)', priceRows('letters'), F('letterNote', 'หมายเหตุ ({โครงการ} จะเปลี่ยนเป็นชื่อโครงการให้เอง)', { w: 1, rows: 3 })) + FS('ค่าฟ้องร้องดำเนินคดี (ราคาต่อคดี)', priceRows('cases'), F('incl', 'ราคานี้รวม', { w: 1, rows: 2 }), F('excl', 'ราคานี้ไม่รวม', { w: 1 }), cur.kind === 'quote' ? F('court', 'ศาลที่ยื่นฟ้อง', { w: 1, rows: 2 }) : '');
 function form() {
   const k = cur.kind, st = Object.fromEntries(KIND[k].st.map(s => [s, STAT[s]])), bill = !!cur.items;
-  let h = '<div id="chk"></div>' + FS('ข้อมูลเอกสาร', F('type', 'ประเภท', { sel: TYPE }), F('status', 'สถานะ', { sel: st }), F('project', 'ชื่อโครงการ', { w: 1, ph: 'เช่น ซื่อตรง โคซี่ บางบัวทอง เฟส 5' }), F('no', 'เลขที่เอกสาร'), F('date', 'วันที่เอกสาร', { type: 'date' }), F('sentDate', 'วันที่ส่ง', { type: 'date' }), F('channel', 'ส่งที่ / ช่องทาง', { ph: 'เช่น อีเมล ไลน์' }),
+  let h = '<div id="chk"></div>' + FS('ข้อมูลเอกสาร', (legal(cur) ? '' : F('type', 'ประเภท', { sel: TYPE })), F('status', 'สถานะ', { sel: st }), F('project', legal(cur) ? 'ชื่อลูกค้า (ผู้ว่าจ้าง)' : 'ชื่อโครงการ', { w: 1, ph: legal(cur) ? 'เช่น นาย ก. นามสมมติ' : 'เช่น ซื่อตรง โคซี่ บางบัวทอง เฟส 5' }), F('no', 'เลขที่เอกสาร'), F('date', 'วันที่เอกสาร', { type: 'date' }), F('sentDate', 'วันที่ส่ง', { type: 'date' }), F('channel', 'ส่งที่ / ช่องทาง', { ph: 'เช่น อีเมล ไลน์' }),
     F('ref', 'อ้างอิงเอกสารเลขที่'), k === 'invoice' ? F('due', 'ครบกำหนดชำระ', { type: 'date' }) : k === 'claim' ? F('caseNo', 'เลขคดี') : '', k === 'receipt' ? '' : F('subject', 'เรื่อง', { w: 1 }));
   if (k !== 'quote') h += FS('ผู้ว่าจ้าง', F('custAddr', 'ที่อยู่', { w: 1, rows: 2 }), k === 'contract' ? F('custRep', 'ผู้มีอำนาจกระทำการแทน') + F('place', 'สถานที่ทำสัญญา') : F('custTax', 'เลขผู้เสียภาษี'));
   if (bill) h += FS(k === 'claim' ? 'รายการขอเบิก' : 'รายการ', itemRows(), k === 'claim' ? '' : whtBox()) + FS('การชำระเงิน', k === 'receipt' ? F('method', 'วิธีชำระ', { sel: { 'โอนเงิน': 'โอนเงิน', 'เงินสด': 'เงินสด', 'เช็ค': 'เช็ค' } }) + F('payDate', 'วันที่รับเงิน', { type: 'date' }) : F('bankName', 'ธนาคาร') + F('bankAcc', 'ชื่อบัญชี') + F('bankNo', 'เลขที่บัญชี', { w: 1, num: 1, ph: 'กรอกครั้งเดียว ใบต่อไปจะดึงมาให้เอง' }) + F('bank', 'ช่องทางชำระอื่น (ถ้ามี)', { w: 1, rows: 2 }), F('notes', 'หมายเหตุ', { w: 1, rows: 2 }));
   if (k === 'contract') h += FS('ข้อสัญญา', `<div class="w" id="rows-clauses">${cur.clauses.map((c, i) => `<div class="pr ca">${inp(`clauses.${i}.t`, 'หัวข้อ', c.t, 'placeholder="หัวข้อ"')}${del('clauses.' + i, c.t)}<textarea data-r="clauses.${i}.d" aria-label="เนื้อหา" rows="4">${esc(c.d)}</textarea></div>`).join('')}</div>`, addBtn('clauses', 'เพิ่มข้อสัญญา'), F('closing', 'ข้อความท้ายสัญญา', { w: 1, rows: 3 }));
-  if (k === 'quote' || k === 'contract') h += rateForm();
+  if (k === 'quote' && legal(cur)) h += FS('รายละเอียดงาน', cur.svc === 'suit' ? `<label class="w">ประเภทคดี (เลือกหรือพิมพ์เอง)<input id="f-caseName" data-k="caseName" list="casetypes" value="${esc(cur.caseName)}" placeholder="เช่น คดีหมิ่นประมาท"><datalist id="casetypes">${CASES.map(c => `<option value="${c}">`).join('')}</datalist></label>` : '', F('court', 'ศาลหรือหน่วยงาน', { w: 1 }), F('detail', 'รายละเอียดงานหรือข้อเท็จจริงโดยย่อ', { w: 1, rows: 4 })) + FS('ค่าบริการ (บาท)', priceRows('fees'), F('incl', 'ราคานี้รวม', { w: 1, rows: 2 }), F('excl', 'ราคานี้ไม่รวม', { w: 1 }));
+  else if (k === 'quote' || k === 'contract') h += rateForm();
   if (k === 'quote') h += FS('เงื่อนไขและการดำเนินงาน', F('pay', 'เงื่อนไขการชำระ (บรรทัดละข้อ)', { w: 1, rows: 3 }), `<div class="w" id="rows-steps">${cur.steps.map((s, i) => `<div class="pr st">${inp(`steps.${i}.t`, 'ขั้นตอน', s.t)}<textarea data-r="steps.${i}.d" aria-label="การดำเนินงาน" rows="2">${esc(s.d)}</textarea>${inp(`steps.${i}.w`, 'ระยะเวลา', s.w, 'placeholder="ระยะเวลา"')}${del('steps.' + i, s.t)}</div>`).join('')}</div>`, addBtn('steps', 'เพิ่มขั้นตอน'), F('stepNote', 'หมายเหตุระยะเวลา', { w: 1 }), F('extra', 'ข้อเสนอเพิ่มเติม (บรรทัดละข้อ)', { w: 1, rows: 3 }));
   h += FS('ผู้ลงนามและติดต่อ', F('signer', 'ชื่อผู้ลงนาม'), F('signerTitle', 'ตำแหน่ง'), F('sig', 'ลายเซ็นในเอกสารนี้', { sel: { '': 'ใส่ลายเซ็น', no: 'ไม่ใส่' } }), F('addr', 'ที่อยู่', { w: 1 }), F('tel', 'โทรศัพท์'), F('email', 'อีเมล'), bill ? F('firmTax', 'เลขผู้เสียภาษีของสำนักงาน', { w: 1 }) : '') + FS('ประวัติเอกสารนี้', '<div class="w" id="hist"></div>');
   $('form').innerHTML = h; const L = [...$('form').querySelectorAll('fieldset')]; $('jump').innerHTML = L.map((f, i) => `<button data-j="${i}">${f.querySelector('legend').textContent.replace(/ \(.*/, '')}</button>`).join(''); checks(); hist();
 }
 function gaps(q) {
-  const g = []; if (!q.project) g.push('ยังไม่ได้ใส่ชื่อโครงการ');
-  for (const r of [...(q.letters || []), ...(q.cases || [])]) if (tbd(r)) g.push(`ยังไม่มีราคา: ${r.t || 'รายการว่าง'}`);
+  const g = []; if (!q.project) g.push(legal(q) ? 'ยังไม่ได้ใส่ชื่อลูกค้า' : 'ยังไม่ได้ใส่ชื่อโครงการ');
+  if (q.kind === 'quote' && q.svc === 'suit' && !q.caseName) g.push('ยังไม่ได้ระบุประเภทคดี');
+  for (const r of [...(q.letters || []), ...(q.cases || []), ...(q.kind === 'quote' && q.fees || [])]) if (tbd(r)) g.push(`ยังไม่มีราคา: ${r.t || 'รายการว่าง'}`);
   (q.items || []).forEach((r, i) => { const m = [!r.t && q.kind !== 'claim' && 'รายการ', 'n' in r && num(r.n) === null && 'จำนวน', num(r.p) === null && (q.kind === 'claim' ? 'จำนวนเงิน' : 'ราคา')].filter(Boolean); if (m.length) g.push(`แถวที่ ${i + 1} ยังไม่มี${m.join(' และ')}`); });
   if (q.clauses?.some(c => /\[[^\]]+\]/.test(c.d))) g.push('ข้อสัญญายังมีช่อง [ ] ที่ต้องระบุ');
   if (q.kind === 'contract' && (!q.custAddr || !q.custRep)) g.push('ยังไม่มีที่อยู่หรือผู้มีอำนาจของผู้ว่าจ้าง');
@@ -228,7 +249,7 @@ function gaps(q) {
 }
 function checks() { const g = gaps(cur), c = $('chk'); if (!c) return; if ($('total')) { const s = sum(cur); $('total').textContent = `รวม ${money(s.t)} บาท` + (cur.wht ? ` หัก ณ ที่จ่าย ${money(s.w)} เหลือ ${money(s.net)} บาท` : ''); } c.innerHTML = `<span class="face"></span><div>` + (g.length ? `<b>เหลือ ${g.length} จุดก่อนส่ง</b><ul>${g.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '<b>ข้อมูลครบแล้ว</b><br>อ่านทวนตัวอย่างอีกครั้งก่อนส่ง') + '</div>'; }
 function touch() { dirty = true; bar(); checks(); later(); }
-function bar() { const nx = KIND[cur.kind].next; $('b-next').hidden = !nx.length; $('b-next').innerHTML = '<option value="">ออกเอกสารต่อ</option>' + nx.map(k => `<option value="${k}">${KIND[k].name}</option>`).join(''); $('e-title').textContent = `${KIND[cur.kind].name} ${cur.no}`; $('e-dirty').textContent = dirty ? 'ยังไม่ได้บันทึก' : ''; $('b-del').hidden = !cur?.id; }
+function bar() { const nx = KIND[cur.kind].next.filter(k => !(k === 'contract' && legal(cur))); $('b-next').hidden = !nx.length; $('b-next').innerHTML = '<option value="">ออกเอกสารต่อ</option>' + nx.map(k => `<option value="${k}">${KIND[k].name}</option>`).join(''); $('e-title').textContent = `${KIND[cur.kind].name} ${cur.no}`; $('e-dirty').textContent = dirty ? 'ยังไม่ได้บันทึก' : ''; $('b-del').hidden = !cur?.id; }
 $('form').addEventListener('input', e => {
   const t = e.target, v = t.type === 'checkbox' ? t.checked : t.value;
   if (t.dataset.k) { cur[t.dataset.k] = v; if (t.dataset.k === 'status' && v === 'sent' && !cur.sentDate) { cur.sentDate = today(); $('f-sentDate').value = cur.sentDate; } }
@@ -268,7 +289,7 @@ $('swap').onclick = () => { const t = document.querySelector('.two'), v = t.data
 addEventListener('resize', later);
 
 const by = id => names[id]?.name || (id ? 'ผู้ใช้' : '');
-const item = q => `<div class="item"><span>${icon(q.kind, 's')}${esc(q.no)}</span><span class="pj"><a href="#quotes" data-open="${esc(q.id)}">${esc(q.project || 'ยังไม่ได้ใส่ชื่อโครงการ')}</a><br><span class="note">${view === 'report' ? KIND[q.kind].name + ' · ' : ''}${TYPE[q.type]}${q.items ? ' · ' + money(sum(q).net) + ' บาท' : ''}${by(q.by) ? ' · แก้ไขโดย ' + esc(by(q.by)) : ''}</span></span><span class="note">${thDate(q.date).replace('พ.ศ. ', '')}</span><span class="tag ${q.status !== 'draft' ? 'sent' : ''}">${STAT[q.status] || ''}</span><span class="act"><button data-open="${esc(q.id)}">แก้ไข</button></span></div>`;
+const item = q => `<div class="item"><span>${icon(q.kind, 's')}${esc(q.no)}</span><span class="pj"><a href="#quotes" data-open="${esc(q.id)}">${esc(q.project || 'ยังไม่ได้ใส่ชื่อโครงการ')}</a><br><span class="note">${view === 'report' ? KIND[q.kind].name + ' · ' : ''}${legal(q) ? SVC[q.svc] : TYPE[q.type]}${q.items ? ' · ' + money(sum(q).net) + ' บาท' : ''}${by(q.by) ? ' · แก้ไขโดย ' + esc(by(q.by)) : ''}</span></span><span class="note">${thDate(q.date).replace('พ.ศ. ', '')}</span><span class="tag ${q.status !== 'draft' ? 'sent' : ''}">${STAT[q.status] || ''}</span><span class="act"><button data-open="${esc(q.id)}">แก้ไข</button></span></div>`;
 /* ---------- หน้าหลัก ---------- */
 const TIPS = ['กดที่ตัวผมเพื่อฟังคำแนะนำข้อถัดไปได้เลยครับ', 'เปิดใบเสนอราคาแล้วเลือก "ออกเอกสารต่อ" ข้อมูลลูกค้าและราคาจะตามไปที่สัญญาหรือใบเรียกเก็บให้เอง', 'พิมพ์ {โครงการ} ในหมายเหตุ ระบบจะใส่ชื่อโครงการให้ถูกใบเสมอ', 'กด Ctrl+S หรือ Cmd+S เพื่อบันทึกได้ทันที', 'เปลี่ยนสถานะใบเรียกเก็บเป็น "ชำระแล้ว" ตราชั่งจะเอียงตามยอดที่ได้รับ', 'ทุกเอกสารดาวน์โหลดได้ทั้ง PDF สำหรับส่ง และ Word สำหรับแก้ต่อ'];
 let tip = 0;
@@ -284,7 +305,7 @@ function home() {
   counted($('m-l'), w); counted($('m-r'), p);
   const deg = all ? (p - w) / all * 11 : 0; $('beam').style.transform = `rotate(${deg}deg)`; document.querySelectorAll('.pan').forEach(e => e.style.transform = `rotate(${-deg}deg)`);
   const n = v => v ? Math.max(1, Math.round(v / all * 11)) : 0; $('c-l').innerHTML = coins(n(w), 86); $('c-r').innerHTML = coins(n(p), 314);
-  $('flow').innerHTML = Object.entries(KIND).map(([k, K]) => { const a = quotes.filter(q => q.kind === k), d = a.filter(q => q.status === 'draft').length; return `<div class="step">${icon(k)}<a href="#${K.tab}" data-go="${K.tab}">${K.name}</a><span class="num"><b>${a.length}</b> ใบ${d ? ` ร่าง ${d}` : ''}</span><button data-new="${k}" aria-label="สร้าง${K.name}">สร้างใหม่</button></div>`; }).join('');
+  stats(); menu();
   const now = today(), todo = [];
   for (const q of quotes) {
     if (q.kind === 'invoice' && q.status === 'sent' && q.due && q.due < now) todo.push([0, q, `เลยกำหนดชำระ ${Math.round((new Date(now) - new Date(q.due)) / 864e5)} วัน`]);
@@ -298,7 +319,60 @@ $('pal').onclick = () => { tip = (tip + 1) % TIPS.length; $('tip').textContent =
 function pick(k) { $('p-kind').innerHTML = Object.entries(KIND).map(([v, K]) => `<option value="${v}"${v === k ? ' selected' : ''}>${K.name}</option>`).join(''); $('pick').showModal(); }
 $('h-new').onclick = () => pick('quote'); $('p-no').onclick = () => $('pick').close();
 $('pick').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (b) { const k = $('p-kind').value; $('pick').close(); open(blank(b.dataset.t, k)); } });
-$('flow').addEventListener('click', e => { const n = e.target.closest('[data-new]'), a = e.target.closest('[data-go]'); if (n) pick(n.dataset.new); else if (a) { e.preventDefault(); history.replaceState(null, '', '#' + a.dataset.go); show(a.dataset.go); } });
+const MENU = {
+  quote: ['ใบเสนอราคา', 'quote', [['ค่าส่วนกลาง หมู่บ้าน', { new: 'quote', type: 'village' }], ['ค่าส่วนกลาง คอนโด', { new: 'quote', type: 'condo' }], ['จัดการมรดก', { new: 'quote', svc: 'estate' }], ['ฟ้องคดีหมิ่นประมาท', { new: 'quote', svc: 'suit', case: 'คดีหมิ่นประมาท' }], ['ฟ้องคดีอาญา', { new: 'quote', svc: 'suit', case: 'คดีอาญา' }], ['ฟ้องคดีอื่น ๆ (ระบุเอง)', { new: 'quote', svc: 'suit' }], ['บังคับคดี', { new: 'quote', svc: 'enforce' }], ['ดูใบเสนอราคาทั้งหมด', { go: 'quotes' }]]],
+  contract: ['สัญญาจ้าง', 'contract', [['สัญญาใหม่ หมู่บ้าน', { new: 'contract', type: 'village' }], ['สัญญาใหม่ คอนโด', { new: 'contract', type: 'condo' }], ['ดูสัญญาทั้งหมด', { go: 'contracts' }]]],
+  money: ['การเงิน', 'invoice', [['ใบเรียกเก็บค่าวิชาชีพ', { go: 'invoices' }], ['ใบขอเบิกค่าใช้จ่าย', { go: 'claims' }], ['ใบเสร็จรับเงิน', { go: 'receipts' }]]],
+  report: ['รายรับและรายงาน', 'receipt', [['รายรับค่าวิชาชีพรายเดือน', { go: 'income' }], ['รายงานเอกสาร', { go: 'report' }]]],
+  data: ['ข้อมูลระบบ', 'claim', [['ความเคลื่อนไหว', { go: 'activity' }], ['สำรองและย้ายข้อมูล', { go: 'backup' }]]]
+};
+let group = '';
+function menu() {
+  $('groups').innerHTML = Object.entries(MENU).map(([g, [t, ic]]) => `<button data-g="${g}" aria-expanded="${g === group}">${icon(ic)}<span>${t}</span></button>`).join('');
+  $('subs').hidden = !group;
+  if (group) $('subs').innerHTML = `<h2>${MENU[group][0]}</h2><div class="row">${MENU[group][2].map(([t], i) => `<button data-s="${i}">${t}</button>`).join('')}</div>`;
+}
+$('groups').onclick = e => { const b = e.target.closest('[data-g]'); if (!b) return; group = group === b.dataset.g ? '' : b.dataset.g; menu(); if (group) $('subs').scrollIntoView({ block: 'nearest', behavior: calm.matches ? 'auto' : 'smooth' }); };
+$('subs').onclick = e => {
+  const b = e.target.closest('[data-s]'); if (!b) return; const a = MENU[group][2][b.dataset.s][1];
+  if (a.go) { history.replaceState(null, '', '#' + a.go); show(a.go); scrollTo(0, 0); return; }
+  const q = blank(a.type || 'village', a.new, a.svc); if (a.case) q.caseName = a.case; open(q);
+};
+$('h-new').onclick = () => { group = 'quote'; menu(); $('subs').scrollIntoView({ behavior: calm.matches ? 'auto' : 'smooth' }); };
+
+/* ---------- รายรับค่าวิชาชีพ ---------- */
+// นับใบเสร็จตามวันที่รับเงิน และใบเรียกเก็บที่ชำระแล้วแต่ยังไม่มีใบเสร็จ ไม่นับค่าใช้จ่ายที่เบิกคืน
+function incomes() {
+  const claims = new Set(quotes.filter(q => q.kind === 'claim').map(q => q.no));
+  const receipts = quotes.filter(q => q.kind === 'receipt' && !claims.has(q.ref)), done = new Set(receipts.map(q => q.ref));
+  return [...receipts.map(q => ({ q, d: q.payDate || q.date })), ...quotes.filter(q => q.kind === 'invoice' && q.status === 'paid' && !done.has(q.no)).map(q => ({ q, d: q.sentDate || q.date }))].map(x => ({ ...x, ...sum(x.q) })).filter(x => /^\d{4}-\d\d/.test(x.d || ''));
+}
+const total = (a, k) => Math.round(a.reduce((n, x) => n + x[k], 0) * 100) / 100;
+const inMonth = (a, y, m) => a.filter(x => x.d.startsWith(y) && (!m || +x.d.slice(5, 7) === m));
+function stats() {
+  const all = incomes(), y = today().slice(0, 4), m = +today().slice(5, 7);
+  const card = (t, v) => `<div><span>${t}</span><b>${v}</b></div>`;
+  $('stats').innerHTML = card(`รายรับ ${MON[m - 1]}`, money(total(inMonth(all, y, m), 't'))) + card(`รายรับปี ${+y + 543}`, money(total(inMonth(all, y), 't'))) + card('ใบเสนอราคา', quotes.filter(q => q.kind === 'quote').length + ' ใบ') + card('ฉบับร่าง', quotes.filter(q => q.status === 'draft').length + ' ใบ');
+}
+function income() {
+  const all = incomes(), now = today().slice(0, 4), ys = $('in-y'), ms = $('in-m');
+  const years = [...new Set([now, ...all.map(x => x.d.slice(0, 4))])].sort().reverse(), oy = ys.value || now;
+  ys.innerHTML = years.map(v => `<option value="${v}">${+v + 543}</option>`).join(''); ys.value = years.includes(oy) ? oy : now;
+  if (!ms.options.length) { ms.innerHTML = '<option value="0">ทั้งปี</option>' + MON.map((t, i) => `<option value="${i + 1}">${t}</option>`).join(''); ms.value = String(+today().slice(5, 7)); }
+  const y = ys.value, m = +ms.value, rows = inMonth(all, y, m).sort((a, b) => a.d.localeCompare(b.d));
+  const card = (t, v) => `<div><span>${t}</span><b>${money(v)}</b></div>`;
+  $('in-sum').innerHTML = card('ค่าวิชาชีพรวม', total(rows, 't')) + card('หัก ณ ที่จ่าย', total(rows, 'w')) + card('รับสุทธิ', total(rows, 'net'));
+  const by12 = MON.map((t, i) => total(inMonth(all, y, i + 1), 't')), top = Math.max(1, ...by12);
+  $('in-bars').innerHTML = by12.map((v, i) => `<button data-mo="${i + 1}" aria-pressed="${m === i + 1}"><span>${SHORT[i]}</span><i style="width:${v / top * 100}%"></i><b>${money(v)}</b></button>`).join('');
+  $('in-list').innerHTML = rows.map(x => `<div class="item"><span>${icon(x.q.kind, 's')}${esc(x.q.no)}</span><span class="pj"><a href="#income" data-open="${esc(x.q.id)}">${esc(x.q.project || 'ยังไม่ได้ใส่ชื่อ')}</a><br><span class="note">${KIND[x.q.kind].name}${x.q.status === 'draft' ? ' (ฉบับร่าง)' : ''}</span></span><span class="note">${thDate(x.d).replace('พ.ศ. ', '')}</span><b>${money(x.t)}</b><span></span></div>`).join('') || `<p class="empty">${loaded ? 'ไม่มีรายรับในช่วงที่เลือก' : 'กำลังโหลดข้อมูล'}</p>`;
+}
+$('in-y').onchange = $('in-m').onchange = () => income();
+$('in-bars').onclick = e => { const b = e.target.closest('[data-mo]'); if (b) { $('in-m').value = b.dataset.mo; income(); } };
+$('in-x').onclick = e => {
+  const y = $('in-y').value, m = +$('in-m').value, rows = inMonth(incomes(), y, m).sort((a, b) => a.d.localeCompare(b.d));
+  if (!rows.length) return toast('ไม่มีรายรับในช่วงที่เลือก');
+  run(e.target, 'กำลังสร้าง Excel', () => save(`รายรับค่าวิชาชีพ ${m ? MON[m - 1] + ' ' : ''}${+y + 543}.xlsx`, Files.xlsx([['วันที่รับ', 'ชนิดเอกสาร', 'เลขที่', 'ลูกค้า / โครงการ', 'ค่าวิชาชีพ (บาท)', 'หัก ณ ที่จ่าย (บาท)', 'สุทธิ (บาท)'], ...rows.map(x => [thDate(x.d), KIND[x.q.kind].name, x.q.no, x.q.project, x.t, x.w, x.net]), ['', '', '', 'รวม', total(rows, 't'), total(rows, 'w'), total(rows, 'net')]], [24, 24, 20, 36, 18, 18, 18])));
+};
 $('jump').onclick = e => { const b = e.target.closest('[data-j]'); if (b) $('form').querySelectorAll('fieldset')[b.dataset.j].scrollIntoView({ behavior: calm.matches ? 'auto' : 'smooth' }); };
 addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.code === 'KeyS' && view === 'edit') { e.preventDefault(); if (!document.querySelector('dialog[open]')) $('b-save').click(); } });
 function cheer() {
@@ -308,6 +382,7 @@ function cheer() {
 }
 function draw() {
   if (view === 'home') home();
+  if (view === 'income') income();
   if (view === 'quotes') {
     const f = $('q-find').value.trim().toLowerCase(), s = $('q-status').value;
     const r = quotes.filter(q => q.kind === kind && (!s || q.status === s) && (!f || (q.no + ' ' + q.project).toLowerCase().includes(f)));
@@ -412,7 +487,7 @@ function report() {
 function makeXlsx(r) {
   const ps = a => (a || []).map(x => `${x.t}: ${price(x)}`).join('\n');
   return Files.xlsx([['ชนิดเอกสาร', 'เลขที่', 'วันที่เอกสาร', 'ประเภท', 'ชื่อโครงการ', 'สถานะ', 'วันที่ส่ง', 'ส่งที่ / ช่องทาง', 'อ้างอิง', 'รายการและราคา', 'ยอดรวม (บาท)', 'หัก ณ ที่จ่าย (บาท)', 'สุทธิ (บาท)', 'แก้ไขล่าสุดโดย'],
-    ...r.map(q => { const s = q.items ? sum(q) : null; return [KIND[q.kind].name, q.no, thDate(q.date), TYPE[q.type], q.project, STAT[q.status], thDate(q.sentDate), q.channel, q.ref, s ? q.items.map(x => `${[CAT[x.c], x.t].filter(Boolean).join(' ')}: ${money(amt(x))}`).join('\n') : ps([...q.letters, ...q.cases]), s ? s.t : '', s ? s.w : '', s ? s.net : '', by(q.by)]; })], [24, 20, 24, 12, 36, 12, 24, 20, 18, 60, 16, 18, 16, 22]);
+    ...r.map(q => { const s = q.items ? sum(q) : null; return [KIND[q.kind].name, q.no, thDate(q.date), legal(q) ? SVC[q.svc] : TYPE[q.type], q.project, STAT[q.status], thDate(q.sentDate), q.channel, q.ref, s ? q.items.map(x => `${[CAT[x.c], x.t].filter(Boolean).join(' ')}: ${money(amt(x))}`).join('\n') : ps([...q.letters, ...q.cases, ...(q.fees || [])]), s ? s.t : '', s ? s.w : '', s ? s.net : '', by(q.by)]; })], [24, 20, 24, 12, 36, 12, 24, 20, 18, 60, 16, 18, 16, 22]);
 }
 $('b-xlsx').onclick = e => { const r = report(); if (!r.length) return toast('ไม่มีเอกสารในช่วงที่เลือก'); run(e.target, 'กำลังสร้าง Excel', () => save('รายงานเอกสาร BPK.xlsx', makeXlsx(r))); };
 
@@ -456,7 +531,8 @@ document.fonts.ready.then(later);
 // เติมช่องที่ขาดให้ครบ เพื่อให้ข้อมูลเก่าและข้อมูลนำเข้าเปิดได้เสมอ
 function blankSafe(d) {
   const k = KIND[d.kind] ? d.kind : 'quote', o = { ...d, kind: k, type: TYPE[d.type] ? d.type : 'village', status: KIND[k].st.includes(d.status) ? d.status : 'draft' };
-  for (const [f, v] of Object.entries({ no: '', date: '', sentDate: '', channel: '', project: '', ref: '', custAddr: '', custTax: '', firmTax: '', ...MORE[k](), ...FIRM })) if (Array.isArray(v) ? !Array.isArray(o[f]) : o[f] === undefined || o[f] === null) o[f] = Array.isArray(v) ? [] : typeof v === 'boolean' ? false : '';
+  if (!SVC[o.svc]) o.svc = '';
+  for (const [f, v] of Object.entries({ ...(k === 'quote' && SVC[o.svc] ? { fees: [], caseName: '', detail: '' } : {}), no: '', date: '', sentDate: '', channel: '', project: '', ref: '', custAddr: '', custTax: '', firmTax: '', ...MORE[k](), ...FIRM })) if (Array.isArray(v) ? !Array.isArray(o[f]) : o[f] === undefined || o[f] === null) o[f] = Array.isArray(v) ? [] : typeof v === 'boolean' ? false : '';
   return o;
 }
 }
