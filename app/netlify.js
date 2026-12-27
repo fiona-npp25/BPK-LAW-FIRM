@@ -20,9 +20,11 @@
 .nl-gate button{font:inherit;padding:10px;border:0;border-radius:8px;cursor:pointer;background:#0d1733;color:#f0d28e}
 .nl-gate button.alt{background:none;color:#8f6510;text-decoration:underline}
 .nl-err{color:#a3271c;font-size:14px;min-height:1.2em;margin:0}
-.nl-bar{position:fixed;right:10px;bottom:10px;z-index:50;display:flex;gap:6px;align-items:center;padding:6px 8px;border-radius:999px;background:#0d1733;color:#f0d28e;font:13px Sarabun,sans-serif;border:1px solid #b8903e}
-.nl-bar button{font:inherit;border:0;background:none;color:inherit;cursor:pointer;text-decoration:underline}
-@media (max-width:640px){.nl-bar{position:static;justify-content:center;flex-wrap:wrap;gap:4px 10px;border-radius:0;border-width:0 0 1px}.nl-bar button{padding:6px 2px}}
+.nl-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end;padding:8px 12px;background:#0d1733;color:#f0d28e;font:14px Sarabun,sans-serif;border-bottom:1px solid #b8903e}
+.nl-bar span{margin-right:auto}
+.nl-bar button{font:inherit;padding:6px 14px;border:1px solid #b8903e;border-radius:999px;background:none;color:inherit;cursor:pointer}
+.nl-bar .nl-install{background:#f0d28e;color:#0d1733;font-weight:700}
+@media (max-width:640px){.nl-bar{justify-content:center;gap:6px}.nl-bar span{margin-right:4px}.nl-bar button{padding:5px 10px}}
 @media print{.nl-bar{display:none}}`;
   document.head.append(css);
 
@@ -39,7 +41,7 @@
   }
   function installButton(box, cls) {
     if (installed()) return;
-    const b = document.createElement('button'); b.type = 'button'; b.className = 'nl-install ' + cls; b.textContent = 'ติดตั้งแอป'; b.onclick = install; box.append(b);
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'nl-install ' + cls; b.textContent = 'ติดตั้งแอปลงเครื่อง'; b.onclick = install; box.append(b);
   }
 
   // กล่องฟอร์มเดียวใช้ทั้งล็อกอิน ตั้งรหัสครั้งแรก และเปลี่ยนรหัส
@@ -106,7 +108,7 @@ ${mode === 'password' ? '<button type="button" class="alt">ยกเลิก</b
   function signedIn(u) {
     me = u;
     const bar = document.createElement('div'); bar.className = 'nl-bar';
-    bar.innerHTML = `<span></span><button>ลายเซ็น</button><button>เปลี่ยนรหัส</button><button>ออก</button>`;
+    bar.innerHTML = `<span></span><button>อัปโหลดลายเซ็น</button><button>เปลี่ยนรหัส</button><button>ออก</button>`;
     bar.firstChild.textContent = u.name;
     const [sg, pw, out] = bar.querySelectorAll('button');
     sg.onclick = pickSign;
