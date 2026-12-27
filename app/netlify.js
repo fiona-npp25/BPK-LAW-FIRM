@@ -22,8 +22,25 @@
 .nl-err{color:#a3271c;font-size:14px;min-height:1.2em;margin:0}
 .nl-bar{position:fixed;right:10px;bottom:10px;z-index:50;display:flex;gap:6px;align-items:center;padding:6px 8px;border-radius:999px;background:#0d1733;color:#f0d28e;font:13px Sarabun,sans-serif;border:1px solid #b8903e}
 .nl-bar button{font:inherit;border:0;background:none;color:inherit;cursor:pointer;text-decoration:underline}
+@media (max-width:640px){.nl-bar{position:static;justify-content:center;flex-wrap:wrap;gap:4px 10px;border-radius:0;border-width:0 0 1px}.nl-bar button{padding:6px 2px}}
 @media print{.nl-bar{display:none}}`;
   document.head.append(css);
+
+  // ปุ่มติดตั้งลงเครื่อง: Android และคอมใช้หน้าต่างของเบราว์เซอร์ ส่วน iPhone ต้องกดเพิ่มเอง
+  let prompt = null;
+  const installed = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  addEventListener('beforeinstallprompt', e => { e.preventDefault(); prompt = e; });
+  addEventListener('appinstalled', () => document.querySelectorAll('.nl-install').forEach(b => b.remove()));
+  async function install() {
+    if (prompt) { prompt.prompt(); await prompt.userChoice; prompt = null; return; }
+    const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    alert(/Line\/|FBAN|FBAV/.test(navigator.userAgent) ? 'เปิดลิงก์นี้ใน Safari หรือ Chrome ก่อน แล้วกดติดตั้งอีกครั้ง'
+      : ios ? 'ใน Safari กดปุ่มแชร์ แล้วเลือก "เพิ่มไปยังหน้าจอโฮม"' : 'เปิดเมนูของเบราว์เซอร์ (⋮) แล้วเลือก "ติดตั้งแอป" หรือ "เพิ่มลงในหน้าจอหลัก"');
+  }
+  function installButton(box, cls) {
+    if (installed()) return;
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'nl-install ' + cls; b.textContent = 'ติดตั้งแอป'; b.onclick = install; box.append(b);
+  }
 
   // กล่องฟอร์มเดียวใช้ทั้งล็อกอิน ตั้งรหัสครั้งแรก และเปลี่ยนรหัส
   function gate(mode, onOk) {
@@ -44,19 +61,61 @@ ${mode === 'password' ? '<button type="button" class="alt">ยกเลิก</b
       if (v.again !== undefined && v.again !== v.password) { err.textContent = 'รหัสใหม่สองช่องไม่ตรงกัน'; return; }
       try { const u = await api(mode, 'POST', v); el.remove(); onOk?.(u); } catch (x) { err.textContent = x.message; }
     };
+    if (mode === 'login') installButton(el.querySelector('form'), 'alt');
     document.body.append(el); el.querySelector('input').focus();
+  }
+
+  // ลายเซ็นเก็บในฐานข้อมูล เห็นได้เฉพาะคนที่ล็อกอิน ไม่อยู่ในไฟล์หน้าเว็บ
+  let signText;
+  async function loadSign() {
+    const { url } = await api('sign');
+    if (url === signText) return;
+    signText = url;
+    if (!url) window.SIGN = null;
+    else { const i = new Image(); i.src = url; await i.decode(); window.SIGN = { url, w: i.width, h: i.height }; }
+    dispatchEvent(new Event('bpk-sign'));
+  }
+  // ตัดขอบว่าง ลบพื้นขาว และย่อรูปก่อนเก็บ
+  async function clean(file) {
+    const bmp = await createImageBitmap(file), k = Math.min(1, 1200 / bmp.width);
+    const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    const x = c.getContext('2d'); x.drawImage(bmp, 0, 0, c.width, c.height);
+    const img = x.getImageData(0, 0, c.width, c.height), d = img.data;
+    let l = c.width, t = c.height, r = 0, b = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      const light = Math.min(d[i], d[i + 1], d[i + 2]);
+      if (light > 200) d[i + 3] = Math.round(d[i + 3] * Math.max(0, 235 - light) / 35);
+      if (d[i + 3] > 40) { const px = (i / 4) % c.width, py = Math.floor(i / 4 / c.width); l = Math.min(l, px); r = Math.max(r, px); t = Math.min(t, py); b = Math.max(b, py); }
+    }
+    if (r <= l || b <= t) throw new Error('ไม่พบลายเส้นในรูป');
+    x.putImageData(img, 0, 0);
+    const w = r - l + 1, h = b - t + 1, f = Math.min(1, 600 / w), o = document.createElement('canvas');
+    o.width = Math.round(w * f); o.height = Math.round(h * f);
+    o.getContext('2d').drawImage(c, l, t, w, h, 0, 0, o.width, o.height);
+    return o.toDataURL('image/png');
+  }
+  function pickSign() {
+    const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*';
+    i.onchange = async () => {
+      try { await api('sign', 'PUT', { url: await clean(i.files[0]) }); await loadSign(); alert('บันทึกลายเซ็นแล้ว'); }
+      catch (e) { alert(e.message); }
+    };
+    i.click();
   }
 
   function signedIn(u) {
     me = u;
     const bar = document.createElement('div'); bar.className = 'nl-bar';
-    bar.innerHTML = `<span></span><button>เปลี่ยนรหัส</button><button>ออก</button>`;
+    bar.innerHTML = `<span></span><button>ลายเซ็น</button><button>เปลี่ยนรหัส</button><button>ออก</button>`;
     bar.firstChild.textContent = u.name;
-    const [pw, out] = bar.querySelectorAll('button');
+    const [sg, pw, out] = bar.querySelectorAll('button');
+    sg.onclick = pickSign;
     pw.onclick = () => gate('password');
     out.onclick = async () => { await api('logout', 'POST', {}); location.reload(); };
-    document.body.append(bar);
+    installButton(bar, '');
+    document.body.prepend(bar);
     done();
+    loadSign().catch(() => {});
   }
   // หมดเวลาระหว่างใช้งาน ให้ล็อกอินใหม่โดยไม่โหลดหน้า สิ่งที่พิมพ์ค้างไว้ไม่หาย
   const expired = e => { if (e.status === 401 && !document.querySelector('.nl-gate')) gate('login', () => refresh()); };
@@ -88,7 +147,7 @@ ${mode === 'password' ? '<button type="button" class="alt">ยกเลิก</b
     refresh();
   };
   setInterval(() => { if (me && !document.hidden) refresh(); }, 20000);
-  addEventListener('focus', () => { if (me) refresh(); });
+  addEventListener('focus', () => { if (me) { refresh(); loadSign().catch(() => {}); } });
 
   const parts = {
     db: { collection, doc: p => ({ set: d => write(p, 'PUT', d), delete: () => write(p, 'DELETE', {}) }) },

@@ -10,7 +10,7 @@ process.env.NETLIFY_BLOBS_CONTEXT = Buffer.from(JSON.stringify({ edgeURL: 'http:
 process.env.PASSWORD_LAW001 ||= 'test-one';
 process.env.PASSWORD_LAW002 ||= 'test-two';
 const { default: api } = await import('../netlify/functions/api.mjs');
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp' };
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.webmanifest': 'application/manifest+json' };
 http.createServer(async (req, res) => {
   if (req.url.startsWith('/api/')) {
     const chunks = []; for await (const c of req) chunks.push(c);

@@ -134,6 +134,9 @@ function model(q) {
   }
   M.parts = parts.filter(p => !p.dl || p.dl.length); return M;
 }
+// ใส่ลายเซ็นเฉพาะช่องของทนายเจ้าของลายเซ็น และเอกสารที่ไม่ได้เลือกปิด
+const signed = (q, s) => !!window.SIGN && q.sig !== 'no' && q.signer === FIRM.signer && s[1] === `( ${q.signer} )`;
+addEventListener('bpk-sign', () => later());
 function blocks(q) {
   const m = model(q), rows = a => a.map(([l, v]) => `<b>${esc(l)}</b><span>${esc(v)}</span>`).join('');
   const out = [`<div class="ser ttl">${title(q)}</div><div class="orn"></div><div class="meta"><div>${rows(m.left)}</div><div>${rows(m.right)}</div></div>`];
@@ -146,7 +149,7 @@ function blocks(q) {
     if (p.dl) h += `<dl>${p.dl.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join('')}</dl>`;
     out.push(h);
   }
-  out.push((m.end ? `<div style="text-indent:48px">${esc(m.end)}</div>` : '') + `<div class="sg${m.signs.length === 1 ? ' one' : ''}${q.kind === 'quote' ? '' : ' low'}">${m.signs.map(s => `<div><b>${esc(s[0])}</b><div class="ln"></div>${s.slice(1).map(x => `<div>${esc(x)}</div>`).join('')}</div>`).join('')}</div>`);
+  out.push((m.end ? `<div style="text-indent:48px">${esc(m.end)}</div>` : '') + `<div class="sg${m.signs.length === 1 ? ' one' : ''}${q.kind === 'quote' ? '' : ' low'}">${m.signs.map(s => `<div><b>${esc(s[0])}</b><div class="ln">${signed(q, s) ? `<img class="sig" src="${window.SIGN.url}" alt="ลายเซ็น">` : ''}</div>${s.slice(1).map(x => `<div>${esc(x)}</div>`).join('')}</div>`).join('')}</div>`);
   return out;
 }
 function build(q) {
@@ -203,7 +206,7 @@ function form() {
   if (k === 'contract') h += FS('ข้อสัญญา', `<div class="w" id="rows-clauses">${cur.clauses.map((c, i) => `<div class="pr ca">${inp(`clauses.${i}.t`, 'หัวข้อ', c.t, 'placeholder="หัวข้อ"')}${del('clauses.' + i, c.t)}<textarea data-r="clauses.${i}.d" aria-label="เนื้อหา" rows="4">${esc(c.d)}</textarea></div>`).join('')}</div>`, addBtn('clauses', 'เพิ่มข้อสัญญา'), F('closing', 'ข้อความท้ายสัญญา', { w: 1, rows: 3 }));
   if (k === 'quote' || k === 'contract') h += rateForm();
   if (k === 'quote') h += FS('เงื่อนไขและการดำเนินงาน', F('pay', 'เงื่อนไขการชำระ (บรรทัดละข้อ)', { w: 1, rows: 3 }), `<div class="w" id="rows-steps">${cur.steps.map((s, i) => `<div class="pr st">${inp(`steps.${i}.t`, 'ขั้นตอน', s.t)}<textarea data-r="steps.${i}.d" aria-label="การดำเนินงาน" rows="2">${esc(s.d)}</textarea>${inp(`steps.${i}.w`, 'ระยะเวลา', s.w, 'placeholder="ระยะเวลา"')}${del('steps.' + i, s.t)}</div>`).join('')}</div>`, addBtn('steps', 'เพิ่มขั้นตอน'), F('stepNote', 'หมายเหตุระยะเวลา', { w: 1 }), F('extra', 'ข้อเสนอเพิ่มเติม (บรรทัดละข้อ)', { w: 1, rows: 3 }));
-  h += FS('ผู้ลงนามและติดต่อ', F('signer', 'ชื่อผู้ลงนาม'), F('signerTitle', 'ตำแหน่ง'), F('addr', 'ที่อยู่', { w: 1 }), F('tel', 'โทรศัพท์'), F('email', 'อีเมล'), bill ? F('firmTax', 'เลขผู้เสียภาษีของสำนักงาน', { w: 1 }) : '') + FS('ประวัติเอกสารนี้', '<div class="w" id="hist"></div>');
+  h += FS('ผู้ลงนามและติดต่อ', F('signer', 'ชื่อผู้ลงนาม'), F('signerTitle', 'ตำแหน่ง'), F('sig', 'ลายเซ็นในเอกสารนี้', { sel: { '': 'ใส่ลายเซ็น', no: 'ไม่ใส่' } }), F('addr', 'ที่อยู่', { w: 1 }), F('tel', 'โทรศัพท์'), F('email', 'อีเมล'), bill ? F('firmTax', 'เลขผู้เสียภาษีของสำนักงาน', { w: 1 }) : '') + FS('ประวัติเอกสารนี้', '<div class="w" id="hist"></div>');
   $('form').innerHTML = h; const L = [...$('form').querySelectorAll('fieldset')]; $('jump').innerHTML = L.map((f, i) => `<button data-j="${i}">${f.querySelector('legend').textContent.replace(/ \(.*/, '')}</button>`).join(''); checks(); hist();
 }
 function gaps(q) {
@@ -387,7 +390,12 @@ async function makeWord(q) {
     for (const [a, b] of p.dl || []) k.push(P([R(a + '  ', { bold: true }), ...String(b).split('\n').map((x, i) => R(x, i ? { break: 1 } : {}))]));
   }
   k.push(P(m.end || '', { indent: { firstLine: 720 }, spacing: { before: 240, after: 240 }, keepNext: true }));
-  const g = line('B8903E'), sig = a => new D.TableCell({ width: { size: W / 2, type: D.WidthType.DXA }, borders: a ? { top: g, bottom: g, left: g, right: g } : { top: none, bottom: none, left: none, right: none }, margins: { top: 120, bottom: 120, left: 120, right: 120 }, children: (a || ['']).map((t, i) => P(R(t, { bold: !i }), { alignment: C, spacing: { before: i === 1 ? 900 : 0, after: 0 } })) });
+  const g = line('B8903E'), sig = a => new D.TableCell({ width: { size: W / 2, type: D.WidthType.DXA }, borders: a ? { top: g, bottom: g, left: g, right: g } : { top: none, bottom: none, left: none, right: none }, margins: { top: 120, bottom: 120, left: 120, right: 120 }, children: (a || ['']).flatMap((t, i) => {
+    const on = a && signed(q, a), p = P(R(t, { bold: !i }), { alignment: C, spacing: { before: i === 1 && !on ? 900 : 0, after: 0 } });
+    if (i !== 1 || !on) return [p];
+    const f = Math.min(200 / window.SIGN.w, 70 / window.SIGN.h), data = Uint8Array.from(atob(window.SIGN.url.split(',')[1]), c => c.charCodeAt(0));
+    return [P(new D.ImageRun({ type: 'png', data, transformation: { width: Math.round(window.SIGN.w * f), height: Math.round(window.SIGN.h * f) } }), { alignment: C, spacing: { before: 120, after: 0 } }), p];
+  }) });
   const S = m.signs.length === 1 ? [null, m.signs[0]] : m.signs, sr = []; for (let i = 0; i < S.length; i += 2) sr.push(new D.TableRow({ cantSplit: true, children: [sig(S[i]), sig(S[i + 1])] }));
   k.push(new D.Table({ width: { size: W, type: D.WidthType.DXA }, columnWidths: [W / 2, W / 2], rows: sr }));
   const doc = new D.Document({ sections: [{ properties: { page: { size: { width: 11906, height: 16838 }, margin: { top: 2300, bottom: 1200, left: 1273, right: 1273, header: 500, footer: 450 } } },

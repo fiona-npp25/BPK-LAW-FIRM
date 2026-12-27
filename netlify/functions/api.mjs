@@ -89,6 +89,15 @@ export default async req => {
     if (!okPassword(body.password)) return json({ error: 'รหัสผ่านต้องยาว 10 ตัวขึ้นไป' }, 400);
     return login(me.id, await save(auth, me.id, body.password, me.user));
   }
+  if (route === 'sign') {
+    if (req.method === 'GET') return json({ url: (await data.get('sign', { type: 'json' }))?.url || '' });
+    if (req.method === 'PUT') {
+      const url = String(body.url || '');
+      if (url.length > 600000 || !/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(url)) return json({ error: 'รูปลายเซ็นไม่ถูกต้องหรือใหญ่เกินไป' }, 400);
+      await data.setJSON('sign', { url, by: me.id, at: Date.now() });
+      return json({ ok: true });
+    }
+  }
   if (req.method === 'GET' && (route === 'list/quotes' || route === 'list/log')) {
     const prefix = route.slice(5) + '/';
     let { blobs } = await data.list({ prefix });
