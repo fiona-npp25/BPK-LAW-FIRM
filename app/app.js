@@ -61,7 +61,13 @@ const MORE = {
   receipt: () => ({ subject: '', payDate: today(), method: 'โอนเงิน', wht: false, notes: '', items: [{ t: '', n: '1', p: '' }] })
 };
 const SVC = { estate: 'จัดการมรดก', suit: 'ฟ้องร้องคดี', enforce: 'บังคับคดี' };
-const legal = q => !!SVC[q.svc];
+const legal = q => !!SVC[q.svc] && !q.staged;
+// บังคับคดีค่าส่วนกลาง 2 ขั้นตอน ตามแบบของสำนักงาน
+const ENFORCE = () => ({ staged: true, subject: 'เสนอราคาการบังคับคดีเรียกค่าส่วนกลาง',
+  head1: 'ขั้นตอนที่ 1 สืบทรัพย์เพื่อเตรียมบังคับคดี', fees1: [{ t: 'ค่าวิชาชีพสืบทรัพย์เพื่อเตรียมบังคับคดี', p: '10000' }], excl1: 'ค่าขอออกคำบังคับและส่งคำบังคับ ประมาณ 2,000 บาท',
+  head2: 'ขั้นตอนที่ 2 ยึดหรืออายัดทรัพย์สิน', fees2: [{ t: 'ค่าวิชาชีพนำยึดหรืออายัดทรัพย์สินที่พบจากขั้นตอนที่ 1', p: '20000' }], excl2: 'ค่าธรรมเนียมและค่าใช้จ่ายในการยึดหรืออายัดทรัพย์สินซึ่งเป็นไปตามอัตราที่กรมบังคับคดีกำหนดและแตกต่างกันในแต่ละคดี โดยทนายความจะจัดส่งใบเบิกค่าใช้จ่ายให้อีกครั้งเมื่อดำเนินการในขั้นตอนนี้',
+  pay: 'เงื่อนไขการชำระเป็นไปตามการตกลง\nค่าบริการข้างต้นรวมราคาหัก ณ ที่จ่าย 3 เปอร์เซ็นต์\nขั้นตอนที่ 2 จะดำเนินการเมื่อพบทรัพย์สินของลูกหนี้จากขั้นตอนที่ 1',
+  fees: [], letters: [], cases: [], steps: [], letterNote: '', incl: '', excl: '', court: '', stepNote: '', extra: '', caseName: '', detail: '' });
 const CASES = ['คดีหมิ่นประมาท', 'คดีอาญา', 'คดีแพ่ง'];
 const LEGAL = {
   estate: { subject: 'เสนอราคาค่าบริการจัดการมรดก', fees: ['ค่าวิชาชีพทนายความ ยื่นคำร้องขอตั้งผู้จัดการมรดก', 'ค่าธรรมเนียมศาลและค่าประกาศ'], steps: [['ตรวจสอบเอกสาร', 'ตรวจสอบเอกสารของเจ้ามรดก ทายาท และรายการทรัพย์มรดก'], ['ยื่นคำร้อง', 'จัดทำและยื่นคำร้องขอตั้งผู้จัดการมรดกต่อศาลที่มีเขตอำนาจ'], ['ไต่สวนคำร้อง', 'นำพยานเข้าไต่สวน และติดตามจนศาลมีคำสั่ง']] },
@@ -71,7 +77,7 @@ const LEGAL = {
 const legalQuote = svc => ({ subject: LEGAL[svc].subject, caseName: '', detail: '', fees: LEGAL[svc].fees.map(t => ({ t, p: '' })), letters: [], cases: [], letterNote: '', incl: '', excl: '', court: '', pay: 'เงื่อนไขการชำระเป็นไปตามการตกลง', steps: LEGAL[svc].steps.map(([t, d]) => ({ t, d, w: '' })), stepNote: '', extra: '' });
 // บัญชีรับชำระ: ใช้ค่าจากใบล่าสุดที่บันทึกเลขบัญชีไว้ จึงกรอกเพียงครั้งเดียว
 function payTo() { const q = quotes.find(x => x.bankNo); return { bankName: q?.bankName || 'ธนาคารกรุงเทพ', bankAcc: q?.bankAcc || 'นายพศวัต แก้วใส', bankNo: q?.bankNo || '' }; }
-const blank = (type, kind = 'quote', svc = '') => ({ kind, type, svc, status: 'draft', no: nextNo(kind), date: today(), sentDate: '', channel: '', project: '', ref: '', custAddr: '', custTax: '', firmTax: '', ...MORE[kind](), ...(kind === 'quote' && SVC[svc] ? legalQuote(svc) : {}), ...FIRM });
+const blank = (type, kind = 'quote', svc = '') => ({ kind, type, svc, status: 'draft', no: nextNo(kind), date: today(), sentDate: '', channel: '', project: '', ref: '', custAddr: '', custTax: '', firmTax: '', ...MORE[kind](), ...(kind === 'quote' && SVC[svc] ? svc === 'enforce' ? ENFORCE() : legalQuote(svc) : {}), ...FIRM });
 function nextNo(kind = 'quote') {
   const y = new Date().getFullYear() + 543, p = `${KIND[kind].pre}-${y}-`;
   return p + String(Math.max(0, ...quotes.filter(q => q.no.startsWith(p)).map(q => parseInt(q.no.slice(p.length), 10) || 0)) + 1).padStart(3, '0');
@@ -79,11 +85,13 @@ function nextNo(kind = 'quote') {
 // ออกเอกสารต่อจากใบเดิม
 function derive(q, kind) {
   const n = blank(q.type, kind, q.svc);
+  if (q.staged) n.staged = true;
   for (const k of ['project', 'custAddr', 'custTax', 'firmTax', ...Object.keys(FIRM)]) n[k] = q[k] || n[k];
   n.ref = q.no;
   if (kind === 'contract') for (const k of ['letters', 'letterNote', 'cases', 'incl', 'excl']) n[k] = clone(q[k]);
   if (kind === 'invoice' && q.letters) n.items = [...q.letters.filter(r => !r.free).map(r => ({ t: r.t.replace(/\*$/, ''), n: '', p: r.p || '' })), { t: 'ค่าดำเนินคดีในศาลชั้นต้น', n: '', p: '' }];
   if (kind === 'invoice' && legal(q) && q.fees) n.items = q.fees.filter(r => !r.free).map(r => ({ t: r.t, n: '1', p: r.p || '' }));
+  if (kind === 'invoice' && q.staged) n.items = [...q.fees1, ...q.fees2].filter(r => !r.free).map(r => ({ t: r.t, n: '1', p: r.p || '' }));
   if (kind === 'receipt') { n.items = q.items.map(r => ({ t: q.kind === 'claim' ? [CAT[r.c], r.t].filter(Boolean).join(' ') : r.t, n: q.kind === 'claim' ? '1' : r.n, p: r.p })); n.wht = !!q.wht; }
   return n;
 }
@@ -111,7 +119,13 @@ function model(q) {
   const me = ['ขอแสดงความนับถือ', `( ${q.signer} )`, q.signerTitle, DAY], M = { left: [], right: [['เลขที่', q.no], ['วันที่', thDate(q.date)]], parts };
   const to = [['เรียน', (legal(q) ? '' : 'คณะกรรมการ') + cust(q)]], info = (...a) => a.filter(r => r[1]);
   if (q.ref) M.right.push(['อ้างอิง', q.ref]);
-  if (q.kind === 'quote' && legal(q)) {
+  if (q.kind === 'quote' && q.staged) {
+    M.left = [['เรื่อง', q.subject], ...to];
+    for (const i of [1, 2]) if (q['fees' + i].length) { add(q['head' + i], { table: rates('รายการ', 'ค่าวิชาชีพ (บาท)', q['fees' + i]) }); parts.push({ dl: info(['ราคานี้ไม่รวม', q['excl' + i]]) }); }
+    if (linesOf(q.pay).length) add('เงื่อนไขการชำระค่าบริการวิชาชีพ', { list: linesOf(q.pay) });
+    if (linesOf(q.extra).length) add('ข้อเสนอเพิ่มเติม', { list: linesOf(q.extra) });
+    M.end = 'จึงเรียนมาเพื่อโปรดพิจารณา'; M.signs = [['ผู้อนุมัติ / ผู้ว่าจ้าง', NAME, POS, DAY], me];
+  } else if (q.kind === 'quote' && legal(q)) {
     M.left = [['เรื่อง', q.subject], ...to];
     add('รายละเอียดงาน', { text: q.detail || '', dl: info(['ประเภทงาน', SVC[q.svc]], ['ประเภทคดี', q.caseName], ['ศาลหรือหน่วยงาน', q.court]) });
     if (q.fees.length) add('ค่าบริการ', { table: rates('รายการ', 'จำนวนเงิน (บาท)', q.fees) });
@@ -173,7 +187,7 @@ function blocks(q) {
 }
 function build(q) {
   const lab = $('lab');
-  lab.innerHTML = `<div class="sheet" style="height:auto;overflow:visible"><div style="width:674px">${blocks(q).map(b => `<div class="blk">${b}</div>`).join('')}</div></div>`;
+  lab.innerHTML = `<div class="sheet" style="height:auto;overflow:visible"><div style="width:674px">${blocks(q).map(b => `<div class="blk${q.staged ? ' tight' : ''}">${b}</div>`).join('')}</div></div>`;
   const pages = [[]], todo = [...lab.querySelectorAll('.blk')]; let room = 852;
   const turn = () => { pages.push([]); room = 910; };
   while (todo.length) {
@@ -223,16 +237,17 @@ function form() {
   if (k !== 'quote') h += FS('ผู้ว่าจ้าง', F('custAddr', 'ที่อยู่', { w: 1, rows: 2 }), k === 'contract' ? F('custRep', 'ผู้มีอำนาจกระทำการแทน') + F('place', 'สถานที่ทำสัญญา') : F('custTax', 'เลขผู้เสียภาษี'));
   if (bill) h += FS(k === 'claim' ? 'รายการขอเบิก' : 'รายการ', itemRows(), k === 'claim' ? '' : whtBox()) + FS('การชำระเงิน', k === 'receipt' ? F('method', 'วิธีชำระ', { sel: { 'โอนเงิน': 'โอนเงิน', 'เงินสด': 'เงินสด', 'เช็ค': 'เช็ค' } }) + F('payDate', 'วันที่รับเงิน', { type: 'date' }) : F('bankName', 'ธนาคาร') + F('bankAcc', 'ชื่อบัญชี') + F('bankNo', 'เลขที่บัญชี', { w: 1, num: 1, ph: 'กรอกครั้งเดียว ใบต่อไปจะดึงมาให้เอง' }) + F('bank', 'ช่องทางชำระอื่น (ถ้ามี)', { w: 1, rows: 2 }), F('notes', 'หมายเหตุ', { w: 1, rows: 2 }));
   if (k === 'contract') h += FS('ข้อสัญญา', `<div class="w" id="rows-clauses">${cur.clauses.map((c, i) => `<div class="pr ca">${inp(`clauses.${i}.t`, 'หัวข้อ', c.t, 'placeholder="หัวข้อ"')}${del('clauses.' + i, c.t)}<textarea data-r="clauses.${i}.d" aria-label="เนื้อหา" rows="4">${esc(c.d)}</textarea></div>`).join('')}</div>`, addBtn('clauses', 'เพิ่มข้อสัญญา'), F('closing', 'ข้อความท้ายสัญญา', { w: 1, rows: 3 }));
-  if (k === 'quote' && legal(cur)) h += FS('รายละเอียดงาน', cur.svc === 'suit' ? `<label class="w">ประเภทคดี (เลือกหรือพิมพ์เอง)<input id="f-caseName" data-k="caseName" list="casetypes" value="${esc(cur.caseName)}" placeholder="เช่น คดีหมิ่นประมาท"><datalist id="casetypes">${CASES.map(c => `<option value="${c}">`).join('')}</datalist></label>` : '', F('court', 'ศาลหรือหน่วยงาน', { w: 1 }), F('detail', 'รายละเอียดงานหรือข้อเท็จจริงโดยย่อ', { w: 1, rows: 4 })) + FS('ค่าบริการ (บาท)', priceRows('fees'), F('incl', 'ราคานี้รวม', { w: 1, rows: 2 }), F('excl', 'ราคานี้ไม่รวม', { w: 1 }));
+  if (k === 'quote' && cur.staged) h += [1, 2].map(i => FS('ขั้นตอนที่ ' + i, F('head' + i, 'หัวข้อ', { w: 1 }), priceRows('fees' + i), F('excl' + i, 'ราคานี้ไม่รวม', { w: 1, rows: 3 }))).join('') + FS('เงื่อนไข', F('pay', 'เงื่อนไขการชำระ (บรรทัดละข้อ)', { w: 1, rows: 4 }), F('extra', 'ข้อเสนอเพิ่มเติม (บรรทัดละข้อ)', { w: 1, rows: 3 }));
+  else if (k === 'quote' && legal(cur)) h += FS('รายละเอียดงาน', cur.svc === 'suit' ? `<label class="w">ประเภทคดี (เลือกหรือพิมพ์เอง)<input id="f-caseName" data-k="caseName" list="casetypes" value="${esc(cur.caseName)}" placeholder="เช่น คดีหมิ่นประมาท"><datalist id="casetypes">${CASES.map(c => `<option value="${c}">`).join('')}</datalist></label>` : '', F('court', 'ศาลหรือหน่วยงาน', { w: 1 }), F('detail', 'รายละเอียดงานหรือข้อเท็จจริงโดยย่อ', { w: 1, rows: 4 })) + FS('ค่าบริการ (บาท)', priceRows('fees'), F('incl', 'ราคานี้รวม', { w: 1, rows: 2 }), F('excl', 'ราคานี้ไม่รวม', { w: 1 }));
   else if (k === 'quote' || k === 'contract') h += rateForm();
-  if (k === 'quote') h += FS('เงื่อนไขและการดำเนินงาน', F('pay', 'เงื่อนไขการชำระ (บรรทัดละข้อ)', { w: 1, rows: 3 }), `<div class="w" id="rows-steps">${cur.steps.map((s, i) => `<div class="pr st">${inp(`steps.${i}.t`, 'ขั้นตอน', s.t)}<textarea data-r="steps.${i}.d" aria-label="การดำเนินงาน" rows="2">${esc(s.d)}</textarea>${inp(`steps.${i}.w`, 'ระยะเวลา', s.w, 'placeholder="ระยะเวลา"')}${del('steps.' + i, s.t)}</div>`).join('')}</div>`, addBtn('steps', 'เพิ่มขั้นตอน'), F('stepNote', 'หมายเหตุระยะเวลา', { w: 1 }), F('extra', 'ข้อเสนอเพิ่มเติม (บรรทัดละข้อ)', { w: 1, rows: 3 }));
+  if (k === 'quote' && !cur.staged) h += FS('เงื่อนไขและการดำเนินงาน', F('pay', 'เงื่อนไขการชำระ (บรรทัดละข้อ)', { w: 1, rows: 3 }), `<div class="w" id="rows-steps">${cur.steps.map((s, i) => `<div class="pr st">${inp(`steps.${i}.t`, 'ขั้นตอน', s.t)}<textarea data-r="steps.${i}.d" aria-label="การดำเนินงาน" rows="2">${esc(s.d)}</textarea>${inp(`steps.${i}.w`, 'ระยะเวลา', s.w, 'placeholder="ระยะเวลา"')}${del('steps.' + i, s.t)}</div>`).join('')}</div>`, addBtn('steps', 'เพิ่มขั้นตอน'), F('stepNote', 'หมายเหตุระยะเวลา', { w: 1 }), F('extra', 'ข้อเสนอเพิ่มเติม (บรรทัดละข้อ)', { w: 1, rows: 3 }));
   h += FS('ผู้ลงนามและติดต่อ', F('signer', 'ชื่อผู้ลงนาม'), F('signerTitle', 'ตำแหน่ง'), F('sig', 'ลายเซ็นในเอกสารนี้', { sel: { '': 'ใส่ลายเซ็น', no: 'ไม่ใส่' } }), F('addr', 'ที่อยู่', { w: 1 }), F('tel', 'โทรศัพท์'), F('email', 'อีเมล'), bill ? F('firmTax', 'เลขผู้เสียภาษีของสำนักงาน', { w: 1 }) : '') + FS('ประวัติเอกสารนี้', '<div class="w" id="hist"></div>');
   $('form').innerHTML = h; const L = [...$('form').querySelectorAll('fieldset')]; $('jump').innerHTML = L.map((f, i) => `<button data-j="${i}">${f.querySelector('legend').textContent.replace(/ \(.*/, '')}</button>`).join(''); checks(); hist();
 }
 function gaps(q) {
   const g = []; if (!q.project) g.push(legal(q) ? 'ยังไม่ได้ใส่ชื่อลูกค้า' : 'ยังไม่ได้ใส่ชื่อโครงการ');
   if (q.kind === 'quote' && q.svc === 'suit' && !q.caseName) g.push('ยังไม่ได้ระบุประเภทคดี');
-  for (const r of [...(q.letters || []), ...(q.cases || []), ...(q.kind === 'quote' && q.fees || [])]) if (tbd(r)) g.push(`ยังไม่มีราคา: ${r.t || 'รายการว่าง'}`);
+  for (const r of [...(q.letters || []), ...(q.cases || []), ...(q.kind === 'quote' && q.fees || []), ...(q.kind === 'quote' && q.staged ? [...q.fees1, ...q.fees2] : [])]) if (tbd(r)) g.push(`ยังไม่มีราคา: ${r.t || 'รายการว่าง'}`);
   (q.items || []).forEach((r, i) => { const m = [!r.t && q.kind !== 'claim' && 'รายการ', 'n' in r && num(r.n) === null && 'จำนวน', num(r.p) === null && (q.kind === 'claim' ? 'จำนวนเงิน' : 'ราคา')].filter(Boolean); if (m.length) g.push(`แถวที่ ${i + 1} ยังไม่มี${m.join(' และ')}`); });
   if (q.clauses?.some(c => /\[[^\]]+\]/.test(c.d))) g.push('ข้อสัญญายังมีช่อง [ ] ที่ต้องระบุ');
   if (q.kind === 'contract' && (!q.custAddr || !q.custRep)) g.push('ยังไม่มีที่อยู่หรือผู้มีอำนาจของผู้ว่าจ้าง');
@@ -249,7 +264,7 @@ function gaps(q) {
 }
 function checks() { const g = gaps(cur), c = $('chk'); if (!c) return; if ($('total')) { const s = sum(cur); $('total').textContent = `รวม ${money(s.t)} บาท` + (cur.wht ? ` หัก ณ ที่จ่าย ${money(s.w)} เหลือ ${money(s.net)} บาท` : ''); } c.innerHTML = `<span class="face"></span><div>` + (g.length ? `<b>เหลือ ${g.length} จุดก่อนส่ง</b><ul>${g.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '<b>ข้อมูลครบแล้ว</b><br>อ่านทวนตัวอย่างอีกครั้งก่อนส่ง') + '</div>'; }
 function touch() { dirty = true; bar(); checks(); later(); }
-function bar() { const nx = KIND[cur.kind].next.filter(k => !(k === 'contract' && legal(cur))); $('b-next').hidden = !nx.length; $('b-next').innerHTML = '<option value="">ออกเอกสารต่อ</option>' + nx.map(k => `<option value="${k}">${KIND[k].name}</option>`).join(''); $('e-title').textContent = `${KIND[cur.kind].name} ${cur.no}`; $('e-dirty').textContent = dirty ? 'ยังไม่ได้บันทึก' : ''; $('b-del').hidden = !cur?.id; }
+function bar() { const nx = KIND[cur.kind].next.filter(k => !(k === 'contract' && (legal(cur) || cur.staged))); $('b-next').hidden = !nx.length; $('b-next').innerHTML = '<option value="">ออกเอกสารต่อ</option>' + nx.map(k => `<option value="${k}">${KIND[k].name}</option>`).join(''); $('e-title').textContent = `${KIND[cur.kind].name} ${cur.no}`; $('e-dirty').textContent = dirty ? 'ยังไม่ได้บันทึก' : ''; $('b-del').hidden = !cur?.id; }
 $('form').addEventListener('input', e => {
   const t = e.target, v = t.type === 'checkbox' ? t.checked : t.value;
   if (t.dataset.k) { cur[t.dataset.k] = v; if (t.dataset.k === 'status' && v === 'sent' && !cur.sentDate) { cur.sentDate = today(); $('f-sentDate').value = cur.sentDate; } }
@@ -289,7 +304,7 @@ $('swap').onclick = () => { const t = document.querySelector('.two'), v = t.data
 addEventListener('resize', later);
 
 const by = id => names[id]?.name || (id ? 'ผู้ใช้' : '');
-const item = q => `<div class="item"><span>${icon(q.kind, 's')}${esc(q.no)}</span><span class="pj"><a href="#quotes" data-open="${esc(q.id)}">${esc(q.project || 'ยังไม่ได้ใส่ชื่อโครงการ')}</a><br><span class="note">${view === 'report' ? KIND[q.kind].name + ' · ' : ''}${legal(q) ? SVC[q.svc] : TYPE[q.type]}${q.items ? ' · ' + money(sum(q).net) + ' บาท' : ''}${by(q.by) ? ' · แก้ไขโดย ' + esc(by(q.by)) : ''}</span></span><span class="note">${thDate(q.date).replace('พ.ศ. ', '')}</span><span class="tag ${q.status !== 'draft' ? 'sent' : ''}">${STAT[q.status] || ''}</span><span class="act"><button data-open="${esc(q.id)}">แก้ไข</button></span></div>`;
+const item = q => `<div class="item"><span>${icon(q.kind, 's')}${esc(q.no)}</span><span class="pj"><a href="#quotes" data-open="${esc(q.id)}">${esc(q.project || 'ยังไม่ได้ใส่ชื่อโครงการ')}</a><br><span class="note">${view === 'report' ? KIND[q.kind].name + ' · ' : ''}${legal(q) ? SVC[q.svc] : (q.staged ? 'บังคับคดี · ' : '') + TYPE[q.type]}${q.items ? ' · ' + money(sum(q).net) + ' บาท' : ''}${by(q.by) ? ' · แก้ไขโดย ' + esc(by(q.by)) : ''}</span></span><span class="note">${thDate(q.date).replace('พ.ศ. ', '')}</span><span class="tag ${q.status !== 'draft' ? 'sent' : ''}">${STAT[q.status] || ''}</span><span class="act"><button data-open="${esc(q.id)}">แก้ไข</button></span></div>`;
 /* ---------- หน้าหลัก ---------- */
 const TIPS = ['กดที่ตัวผมเพื่อฟังคำแนะนำข้อถัดไปได้เลยครับ', 'เปิดใบเสนอราคาแล้วเลือก "ออกเอกสารต่อ" ข้อมูลลูกค้าและราคาจะตามไปที่สัญญาหรือใบเรียกเก็บให้เอง', 'พิมพ์ {โครงการ} ในหมายเหตุ ระบบจะใส่ชื่อโครงการให้ถูกใบเสมอ', 'กด Ctrl+S หรือ Cmd+S เพื่อบันทึกได้ทันที', 'เปลี่ยนสถานะใบเรียกเก็บเป็น "ชำระแล้ว" ตราชั่งจะเอียงตามยอดที่ได้รับ', 'ทุกเอกสารดาวน์โหลดได้ทั้ง PDF สำหรับส่ง และ Word สำหรับแก้ต่อ'];
 let tip = 0;
@@ -321,7 +336,7 @@ $('pick').addEventListener('click', e => { const b = e.target.closest('[data-t]'
 // รายการสร้างเอกสารมีที่เดียว ใช้ทั้งเมนูบนและปุ่มในหน้ารายการ
 const byType = (k, t) => [[`${t} หมู่บ้าน`, { new: k, type: 'village' }], [`${t} คอนโด`, { new: k, type: 'condo' }]];
 const NEW = {
-  quote: [...byType('quote', 'ค่าส่วนกลาง'), ['จัดการมรดก', { new: 'quote', svc: 'estate' }], ['ฟ้องคดีหมิ่นประมาท', { new: 'quote', svc: 'suit', case: 'คดีหมิ่นประมาท' }], ['ฟ้องคดีอาญา', { new: 'quote', svc: 'suit', case: 'คดีอาญา' }], ['ฟ้องคดีอื่น ๆ (ระบุเอง)', { new: 'quote', svc: 'suit' }], ['บังคับคดี', { new: 'quote', svc: 'enforce' }]],
+  quote: [...byType('quote', 'ค่าส่วนกลาง'), ['จัดการมรดก', { new: 'quote', svc: 'estate' }], ['ฟ้องคดีหมิ่นประมาท', { new: 'quote', svc: 'suit', case: 'คดีหมิ่นประมาท' }], ['ฟ้องคดีอาญา', { new: 'quote', svc: 'suit', case: 'คดีอาญา' }], ['ฟ้องคดีอื่น ๆ (ระบุเอง)', { new: 'quote', svc: 'suit' }], ...byType('quote', 'บังคับคดี').map(([t, a]) => [t, { ...a, svc: 'enforce' }])],
   contract: byType('contract', 'สัญญา'), invoice: byType('invoice', 'ใบเรียกเก็บ'), claim: byType('claim', 'ใบขอเบิก'), receipt: byType('receipt', 'ใบเสร็จ')
 };
 const MENU = {
@@ -495,7 +510,7 @@ function report() {
 function makeXlsx(r) {
   const ps = a => (a || []).map(x => `${x.t}: ${price(x)}`).join('\n');
   return Files.xlsx([['ชนิดเอกสาร', 'เลขที่', 'วันที่เอกสาร', 'ประเภท', 'ชื่อโครงการ', 'สถานะ', 'วันที่ส่ง', 'ส่งที่ / ช่องทาง', 'อ้างอิง', 'รายการและราคา', 'ยอดรวม (บาท)', 'หัก ณ ที่จ่าย (บาท)', 'สุทธิ (บาท)', 'แก้ไขล่าสุดโดย'],
-    ...r.map(q => { const s = q.items ? sum(q) : null; return [KIND[q.kind].name, q.no, thDate(q.date), legal(q) ? SVC[q.svc] : TYPE[q.type], q.project, STAT[q.status], thDate(q.sentDate), q.channel, q.ref, s ? q.items.map(x => `${[CAT[x.c], x.t].filter(Boolean).join(' ')}: ${money(amt(x))}`).join('\n') : ps([...q.letters, ...q.cases, ...(q.fees || [])]), s ? s.t : '', s ? s.w : '', s ? s.net : '', by(q.by)]; })], [24, 20, 24, 12, 36, 12, 24, 20, 18, 60, 16, 18, 16, 22]);
+    ...r.map(q => { const s = q.items ? sum(q) : null; return [KIND[q.kind].name, q.no, thDate(q.date), legal(q) ? SVC[q.svc] : TYPE[q.type], q.project, STAT[q.status], thDate(q.sentDate), q.channel, q.ref, s ? q.items.map(x => `${[CAT[x.c], x.t].filter(Boolean).join(' ')}: ${money(amt(x))}`).join('\n') : ps([...q.letters, ...q.cases, ...(q.fees || []), ...(q.fees1 || []), ...(q.fees2 || [])]), s ? s.t : '', s ? s.w : '', s ? s.net : '', by(q.by)]; })], [24, 20, 24, 12, 36, 12, 24, 20, 18, 60, 16, 18, 16, 22]);
 }
 $('b-xlsx').onclick = e => { const r = report(); if (!r.length) return toast('ไม่มีเอกสารในช่วงที่เลือก'); run(e.target, 'กำลังสร้าง Excel', () => save('รายงานเอกสาร BPK.xlsx', makeXlsx(r))); };
 
@@ -540,6 +555,7 @@ document.fonts.ready.then(later);
 function blankSafe(d) {
   const k = KIND[d.kind] ? d.kind : 'quote', o = { ...d, kind: k, type: TYPE[d.type] ? d.type : 'village', status: KIND[k].st.includes(d.status) ? d.status : 'draft' };
   if (!SVC[o.svc]) o.svc = '';
+  if (o.staged) for (const f of ['fees1', 'fees2']) if (!Array.isArray(o[f])) o[f] = [];
   for (const [f, v] of Object.entries({ ...(k === 'quote' && SVC[o.svc] ? { fees: [], caseName: '', detail: '' } : {}), no: '', date: '', sentDate: '', channel: '', project: '', ref: '', custAddr: '', custTax: '', firmTax: '', ...MORE[k](), ...FIRM })) if (Array.isArray(v) ? !Array.isArray(o[f]) : o[f] === undefined || o[f] === null) o[f] = Array.isArray(v) ? [] : typeof v === 'boolean' ? false : '';
   return o;
 }
